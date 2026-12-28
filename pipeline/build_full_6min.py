@@ -193,10 +193,10 @@ def clamp_to_walkable(pos: np.ndarray) -> np.ndarray:
     if np.any(m_plaza_w):
         z[m_plaza_w] = np.clip(z[m_plaza_w], -13.5, 19.5)
 
-    # - East parking / Ледовый дворец corner (24.0 <= X < 56.0): Z in [-20.5, 19.5]
+    # - East parking / Ледовый дворец plaza (24.0 <= X < 56.0): Z in [-28.0, 19.5]
     m_plaza_e = (x >= 24.0) & (x < 56.0)
     if np.any(m_plaza_e):
-        z[m_plaza_e] = np.clip(z[m_plaza_e], -20.5, 19.5)
+        z[m_plaza_e] = np.clip(z[m_plaza_e], -28.0, 19.5)
 
     # - Embankment (56.0 <= X <= 66.0): Z in [-32.0, 19.5]
     m_emb = (x >= 56.0) & (x <= 66.0)
@@ -341,46 +341,71 @@ def build_vehicles(n: int, fps: float):
             "visible": True,
         })
 
-        # 4. tour_bus (Bus #1): sec 75.5..87.0
-        if 75.5 <= sec <= 87.0:
-            b1x = interp_knots(sec, bus1_knots)
+        # Helper for smooth west departure + right turn onto Prospekt Bolshevikov (X=-75, Z -> +105)
+        def bus_depart_path(t_dep: float):
+            """t_dep >= 0: drives west from X=-34 to X=-67 (0..5s), turns right onto Prospekt Bolshevikov (5..8s), drives north out of sight (8..18s)."""
+            if t_dep <= 5.0:
+                u = t_dep / 5.0
+                return -34.0 + (-67.0 - (-34.0)) * u, 27.4, math.pi
+            elif t_dep <= 8.0:
+                u = (t_dep - 5.0) / 3.0
+                ang = math.pi - u * (math.pi * 0.5)  # pi -> pi/2 (west -> north)
+                # Quarter-circle turn around (-67, 35.4) with radius 8.0m
+                cx, cz, r = -67.0, 35.4, 8.0
+                bx = cx - r * math.sin(u * math.pi * 0.5)
+                bz = cz - r * math.cos(u * math.pi * 0.5)
+                return bx, bz, ang
+            else:
+                u = min(1.0, (t_dep - 8.0) / 10.0)
+                return -75.0, 35.4 + 75.0 * u, math.pi * 0.5
+
+        # 4. tour_bus (Bus #1 SUBMARINER): arrives from far east 69.0..75.5, crosses lot 75.5..87.0, turns corner onto Prospekt Bolshevikov 87.0..105.0
+        if sec < 69.0:
+            b1x, b1z, b1yaw, b1_vis = 86.0, 27.4, math.pi, False
+        elif sec < 75.5:
+            u = (sec - 69.0) / 6.5
+            b1x, b1z, b1yaw, b1_vis = 86.0 + (28.0 - 86.0) * u, 27.4, math.pi, True
+        elif sec <= 87.0:
+            b1x, b1z, b1yaw, b1_vis = interp_knots(sec, bus1_knots), 27.4, math.pi, True
+        elif sec <= 105.0:
+            b1x, b1z, b1yaw = bus_depart_path(sec - 87.0)
             b1_vis = True
         else:
-            b1x = 30.0 if sec < 75.5 else -36.0
-            b1_vis = False
+            b1x, b1z, b1yaw, b1_vis = -75.0, 110.4, math.pi * 0.5, False
         v_frame.append({
             "id": "tour_bus",
             "x": round(b1x, 2),
-            "z": 27.4,
-            "yaw": pi_r,
+            "z": round(b1z, 2),
+            "yaw": round(b1yaw, 3),
             "visible": b1_vis,
         })
 
-        # 5. tour_bus_2 (Bus #2): arrives 84.5..87.5, parked 87.5..240.0, departs left 240.0..255.0
-        if sec < 84.5:
-            b2x = 30.0
-            b2_vis = False
+        # 5. tour_bus_2 (Bus #2 В ДВИЖЕ): arrives from far east 78.0..87.5, parked 87.5..240.0, departs west & turns corner 240.0..270.0
+        if sec < 78.0:
+            b2x, b2z, b2yaw, b2_vis = 86.0, 27.4, math.pi, False
+        elif sec < 84.5:
+            u = (sec - 78.0) / 6.5
+            b2x, b2z, b2yaw, b2_vis = 86.0 + (26.0 - 86.0) * u, 27.4, math.pi, True
         elif sec < 87.5:
             u = (sec - 84.5) / 3.0
             ease = 1.0 - (1.0 - u) ** 2.2
-            b2x = 26.0 + (4.5 - 26.0) * ease
-            b2_vis = True
+            b2x, b2z, b2yaw, b2_vis = 26.0 + (4.5 - 26.0) * ease, 27.4, math.pi, True
         elif sec <= 240.0:
-            b2x = 4.5
-            b2_vis = True
-        elif sec <= 255.0:
-            u = (sec - 240.0) / 15.0
+            b2x, b2z, b2yaw, b2_vis = 4.5, 27.4, math.pi, True
+        elif sec <= 252.0:
+            u = (sec - 240.0) / 12.0
             ease = u * u * (3.0 - 2.0 * u)
-            b2x = 4.5 + (-36.0 - 4.5) * ease
+            b2x, b2z, b2yaw, b2_vis = 4.5 + (-34.0 - 4.5) * ease, 27.4, math.pi, True
+        elif sec <= 270.0:
+            b2x, b2z, b2yaw = bus_depart_path(sec - 252.0)
             b2_vis = True
         else:
-            b2x = -38.0
-            b2_vis = False
+            b2x, b2z, b2yaw, b2_vis = -75.0, 110.4, math.pi * 0.5, False
         v_frame.append({
             "id": "tour_bus_2",
             "x": round(b2x, 2),
-            "z": 27.4,
-            "yaw": pi_r,
+            "z": round(b2z, 2),
+            "yaw": round(b2yaw, 3),
             "visible": b2_vis,
         })
 
@@ -916,42 +941,60 @@ def build_simulation():
         """
         lt = np.zeros((N_CROWD, 2), dtype=np.float32)
 
-        # --- 1. Compute 5 pocket brawl positions for 150..242s ---
-        p1_cx = interp_knots(sec, [(150.0, 34.0), (175.0, 45.0), (200.0, 55.0), (222.0, 60.5), (240.0, 62.0)])
-        p1_cz = interp_knots(sec, [(150.0, -8.0), (175.0, -13.0), (200.0, -17.0), (222.0, -20.5), (240.0, -22.5)])
+        # --- 1. Realistic Separated Tactical Flow for 150..242s (NO carousel, NO mixed walking!) ---
+        # Fixed organic per-agent local offsets (zero angular orbiting!)
+        off_x = pocket_r * np.cos(pocket_ang)
+        off_z = pocket_r * np.sin(pocket_ang)
+        micro_x = 0.14 * np.sin(sec * ag_freq_x * 1.3 + ag_phase_x)
+        micro_z = 0.12 * np.cos(sec * ag_freq_z * 1.1 + ag_phase_z)
 
-        p2_cx = interp_knots(sec, [(150.0, 26.0), (175.0, 38.0), (200.0, 50.0), (222.0, 58.0), (240.0, 60.5)])
-        p2_cz = interp_knots(sec, [(150.0, -3.0), (175.0, -7.0), (200.0, -11.0), (222.0, -16.0), (240.0, -20.0)])
+        def place_group(sl, cx, cz, sx=1.0, sz=0.85):
+            lt[sl, 0] = cx + off_x[sl] * sx + micro_x[sl]
+            lt[sl, 1] = cz + off_z[sl] * sz + micro_z[sl]
 
-        p3_cx = interp_knots(sec, [(150.0, 18.0), (175.0, 32.0), (200.0, 46.0), (222.0, 56.0), (240.0, 59.0)])
-        p3_cz = interp_knots(sec, [(150.0, 10.0), (175.0, 5.0), (200.0, -1.0), (222.0, -9.0), (240.0, -16.0)])
+        # A) Zenit Chase Vanguard (0..79, 80 black):
+        #    Chased panicked reds toward Ледовый, stopped chasing around 178s -> ends up CLOSER TO BRIDGE (pure black!)
+        zv_cx = interp_knots(sec, [(150.0, 36.0), (172.0, 52.0), (190.0, 58.5), (218.0, 62.5), (235.0, 64.0)])
+        zv_cz = interp_knots(sec, [(150.0, -5.0), (172.0, -15.5), (190.0, -20.5), (218.0, -22.8), (235.0, -23.5)])
+        place_group(slice(0, 80), zv_cx, zv_cz, sx=1.15, sz=0.85)
 
-        # Pocket 4 = Rear skirmish pocket near parking/corner (X=48..62, Z=-14..-2) at 225..244s
-        p4_cx = interp_knots(sec, [(150.0, 12.0), (175.0, 28.0), (200.0, 44.0), (225.0, 53.0), (238.0, 56.0), (248.0, 59.0)])
-        p4_cz = interp_knots(sec, [(150.0, 13.0), (175.0, 9.0), (200.0, 3.0), (225.0, -5.0), (238.0, -8.5), (248.0, -14.0)])
+        # B) Panicked / Scattered Spartak (235..293, 59 red):
+        #    Scattered onto wide Ледовый plaza (Z=-16..-24), stopped running, regroup slowly,
+        #    then trickle toward bridge entrance ONLY AFTER 225s!
+        rs_cx = interp_knots(sec, [(150.0, 38.0), (172.0, 44.0), (195.0, 41.0), (222.0, 45.0), (242.0, 54.0)])
+        rs_cz = interp_knots(sec, [(150.0, -10.0), (172.0, -19.5), (195.0, -21.5), (222.0, -21.0), (242.0, -22.5)])
+        place_group(slice(235, 294), rs_cx, rs_cz, sx=1.8, sz=0.95)
 
-        p5_cx = interp_knots(sec, [(150.0, 14.0), (175.0, 26.0), (200.0, 40.0), (222.0, 50.0), (240.0, 54.0)])
-        p5_cz = interp_knots(sec, [(150.0, 14.0), (175.0, 10.0), (200.0, 4.0), (222.0, -3.0), (240.0, -10.0)])
+        # C) Parking-Lot Zenit (80..133, 54 black):
+        #    Stands & fights Spartak core on Zone 2 parking lot (150..182s), then breaks off and JOGS/RUNS east
+        #    (182..222s) to rejoin main Zenit near the bridge (ahead of Spartak!)
+        for idx_z, gid in enumerate(range(80, 134)):
+            t_peel = 178.0 + (idx_z / 54.0) * 26.0  # staggered peel-off 178..204s
+            if sec < t_peel:
+                # Stationary pocket brawl on parking lot (NO orbiting!)
+                px = 24.0 + (idx_z % 3) * 4.5 + float(off_x[gid]) * 0.75 + float(micro_x[gid])
+                pz = 7.5 + ((idx_z // 3) % 2) * 2.5 + float(off_z[gid]) * 0.65 + float(micro_z[gid])
+            else:
+                u_run = smoothstep(t_peel, t_peel + 24.0, sec)
+                sx0 = 24.0 + (idx_z % 3) * 4.5 + float(off_x[gid]) * 0.75
+                sz0 = 7.5 + ((idx_z // 3) % 2) * 2.5 + float(off_z[gid]) * 0.65
+                ex1 = 62.0 + float(off_x[gid]) * 0.55
+                ez1 = -22.5 + float(off_z[gid]) * 0.45
+                px = sx0 * (1.0 - u_run) + ex1 * u_run + float(micro_x[gid])
+                pz = sz0 * (1.0 - u_run) + ez1 * u_run + float(micro_z[gid])
+            lt[gid, 0] = px
+            lt[gid, 1] = pz
 
-        def fill_pocket(sl, cx, cz, rx_scale=1.0, rz_scale=0.85):
-            ang = pocket_ang[sl] + sec * pocket_omega[sl]
-            rad = pocket_r[sl] * (0.85 + 0.25 * np.sin(sec * ag_freq_x[sl] * 1.4 + ag_phase_x[sl]))
-            lt[sl, 0] = cx + rad * rx_scale * np.cos(ang) + 0.9 * np.sin(sec * ag_freq_x[sl] * 1.8 + ag_phase_x[sl])
-            lt[sl, 1] = cz + rad * rz_scale * np.sin(ang) + 0.7 * np.cos(sec * ag_freq_z[sl] * 1.6 + ag_phase_z[sl])
+        # D) Strongest Spartak Core (140..234, 95 red):
+        #    WINS the stationary parking-lot brawl (150..195s), stays on lot catching breath (195..215s),
+        #    then walks/gathers east toward corner & bridge AFTER Zenit is already gone (215..245s)!
+        rc_cx = interp_knots(sec, [(150.0, 22.0), (185.0, 26.0), (212.0, 30.0), (230.0, 44.0), (245.0, 56.0)])
+        rc_cz = interp_knots(sec, [(150.0, 8.5), (185.0, 7.5), (212.0, 5.0), (230.0, -6.0), (245.0, -17.0)])
+        place_group(slice(140, 235), rc_cx, rc_cz, sx=1.55, sz=0.95)
 
-        fill_pocket(slice(0, 35), p1_cx, p1_cz)
-        fill_pocket(slice(235, 260), p1_cx + 1.2, p1_cz - 0.6)
-        fill_pocket(slice(35, 70), p2_cx, p2_cz)
-        fill_pocket(slice(260, 294), p2_cx + 1.0, p2_cz + 0.5)
-        fill_pocket(slice(70, 95), p3_cx, p3_cz)
-        fill_pocket(slice(140, 175), p3_cx - 1.0, p3_cz + 0.8)
-        fill_pocket(slice(110, 134), p4_cx + 1.2, p4_cz - 0.5, rx_scale=0.9, rz_scale=0.8)
-        fill_pocket(slice(175, 210), p4_cx - 1.2, p4_cz + 0.5, rx_scale=0.95, rz_scale=0.85)
-        fill_pocket(slice(95, 110), p5_cx + 1.0, p5_cz - 0.5)
-        fill_pocket(slice(210, 235), p5_cx - 1.0, p5_cz + 0.5)
-        # Initialize straggler/downed slices (134..139, 294..299) inside Pocket 5 before 194s so nobody starts at (0,0)!
-        fill_pocket(slice(134, 140), p5_cx - 4.0, p5_cz + 1.0, rx_scale=0.8, rz_scale=0.7)
-        fill_pocket(slice(294, 300), p5_cx - 3.0, p5_cz + 0.5, rx_scale=0.8, rz_scale=0.7)
+        # Initialize straggler/downed slices (134..139, 294..299) on Zone 2 lot before 194s
+        place_group(slice(134, 140), 21.0, 9.5, sx=1.1, sz=0.8)
+        place_group(slice(294, 300), 23.0, 9.0, sx=1.1, sz=0.8)
 
         # Keep pocket agents strictly west of the river before bridge break-away
         if sec < 224.0:
