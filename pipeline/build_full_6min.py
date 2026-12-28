@@ -39,6 +39,34 @@ BEIGE_GUY_ID = 141
 WHITE_STEP_ID = 142
 FLARE_WAVER_ID = 143
 
+# Late Zone 2 downed fighters (03:20 - 04:10, sec = 200..250)
+LATE_DOWNED_IDS = [138, 139, 299]
+LATE_DOWNED_WINDOW = [200.0, 250.0]
+LATE_DOWNED_POS = {
+    138: (14.5, 8.2),
+    139: (26.8, 5.6),
+    299: (21.2, 11.4),
+}
+
+# Bridge Railing Climbers (05:15 - 05:45, sec = 315..345)
+# 3 Spartak + 3 Zenit climbing onto north (Z=-21.25) / south (Z=-26.75) iron railings
+RAILING_CLIMBERS = [
+    {"id": 150, "side": "south", "t_start": 315.5, "t_end": 340.0, "x_offset": -1.4},
+    {"id": 155, "side": "north", "t_start": 319.0, "t_end": 334.5, "x_offset": -2.2},
+    {"id": 160, "side": "south", "t_start": 324.0, "t_end": 344.5, "x_offset": -0.6},
+    {"id": 12,  "side": "north", "t_start": 317.0, "t_end": 342.5, "x_offset": +2.2},
+    {"id": 24,  "side": "south", "t_start": 321.0, "t_end": 344.0, "x_offset": +0.8},
+    {"id": 36,  "side": "south", "t_start": 326.5, "t_end": 345.0, "x_offset": +2.1},
+]
+
+# Panama Giant (id=140) exact bridge railing walk + climb + leap onto Zenit
+PANAMA_EVENTS = {
+    "walk_start": 325.0,
+    "climb_start": 338.5,
+    "jump_start": 340.5,
+    "jump_end": 342.2,
+}
+
 # Exact Yandex Map "Ледовый мост" geometry:
 #   - Parking lot (P): X in [-52, +62], Z in [0, +18.8]
 #   - Embankment (наб. РЕКИ ОККЕРВИЛЬ): X in [+60.5, +66.0], Z in [+18, -32]
@@ -151,8 +179,8 @@ def clamp_to_walkable(pos: np.ndarray) -> np.ndarray:
     z = pos[:, 1]
 
     # Global bounds
-    np.clip(x, -54.0, 122.0, out=x)
-    np.clip(z, -32.0, 19.5, out=z)
+    np.clip(x, -54.0, 142.0, out=x)
+    np.clip(z, -60.0, 19.5, out=z)
 
     # West bank ground footprint:
     # - Far-west parking lot (X < -15.0): Z in [3.5, 19.5]
@@ -160,10 +188,20 @@ def clamp_to_walkable(pos: np.ndarray) -> np.ndarray:
     if np.any(m_west_lot):
         z[m_west_lot] = np.clip(z[m_west_lot], 3.5, 19.5)
 
-    # - Main parking lot + sidewalk/plaza in front of Ледовый дворец (-15.0 <= X < 56.0): Z in [-13.5, 19.5]
-    m_plaza = (x >= -15.0) & (x < 56.0)
-    if np.any(m_plaza):
-        z[m_plaza] = np.clip(z[m_plaza], -13.5, 19.5)
+    # - Main parking lot (-15.0 <= X < 24.0): Z in [-13.5, 19.5]
+    m_plaza_w = (x >= -15.0) & (x < 24.0)
+    if np.any(m_plaza_w):
+        z[m_plaza_w] = np.clip(z[m_plaza_w], -13.5, 19.5)
+
+    # - East parking / Ледовый дворец corner (24.0 <= X < 56.0): Z in [-20.5, 19.5]
+    m_plaza_e = (x >= 24.0) & (x < 56.0)
+    if np.any(m_plaza_e):
+        z[m_plaza_e] = np.clip(z[m_plaza_e], -20.5, 19.5)
+
+    # - Embankment (56.0 <= X <= 66.0): Z in [-32.0, 19.5]
+    m_emb = (x >= 56.0) & (x <= 66.0)
+    if np.any(m_emb):
+        z[m_emb] = np.clip(z[m_emb], -32.0, 19.5)
 
     # River / Bridge span: 66.0 < X < 88.0
     m_span = (x > 66.0) & (x < 88.0)
@@ -191,11 +229,11 @@ def clamp_to_walkable(pos: np.ndarray) -> np.ndarray:
         x[m_span] = rx
         z[m_span] = rz
 
-    # Far bank park footpath (X >= 88.0)
+    # Far bank open park meadow & right-curving path (X >= 88.0)
     m_east = x >= 88.0
     if np.any(m_east):
-        x[m_east] = np.clip(x[m_east], 88.0, 122.0)
-        z[m_east] = np.clip(z[m_east], -30.0, 10.0)
+        x[m_east] = np.clip(x[m_east], 88.0, 142.0)
+        z[m_east] = np.clip(z[m_east], -60.0, 10.0)
 
     # Final safety re-check: ensure Int16 quantization (0.01m) can NEVER put any agent in
     # 66.5 < X < 87.5 outside Z in [-26.1, -21.9]
@@ -352,45 +390,43 @@ def build_vehicles(n: int, fps: float):
 
 def build_smoke_series(n: int, fps: float):
     """
-    Multi-plume smoke across all 6:28:
+    Real Zone 2 flare smoke ONLY (01:01 - 02:35, sec 61..155).
+    All smoke on or near the bridge (t > 155s or X > 50) is REMOVED!
       - 01:12-01:40 (sec 72..100): right crowd smoke (x=14.5, z=16.5)
       - 01:21-01:30 (sec 81..90) : left flank smoke (left_x=-16.5, left_z=16.0)
       - 01:23-02:20 (sec 83..140): colossal center brawl smoke (center_x=-1.5 -> +5.0, center_z=15.0)
-      - 02:20-02:40 (sec 140..160): drifting smoke in Zone 3 (x=28, z=16)
-      - 03:05-03:25 (sec 185..205): fresh white smoke plume in Zone 3 (center_x=38, center_z=14)
-      - 04:25-05:15 (sec 265..315): light haze/smoke near Okkervil bridgehead (x=63, z=22, intensity=0.45)
+      - 02:18-02:35 (sec 138..155): drifting smoke in Zone 2/3 (x=28, z=16), fading cleanly by 02:35
     """
     smoke = []
     for t in range(n):
         sec = t / fps
 
-        # Right / auxiliary plume (reused cleanly across non-overlapping time windows)
+        # Right / auxiliary plume (strictly zero after 155s / 02:35)
         if sec < 125.0:
             rx, rz = 14.5, 16.5
             r_int = bell(sec, 72.0, 77.0, 90.0, 100.0, peak=0.98)
             if 77.0 <= sec <= 90.0:
                 r_int = min(1.0, r_int + 0.02 * math.sin(sec * 0.9))
-        elif sec < 210.0:
+        elif sec < 155.0:
             rx, rz = 28.0, 16.0
-            r_int = bell(sec, 138.0, 144.0, 154.0, 162.0, peak=0.72)
+            r_int = bell(sec, 138.0, 143.0, 149.0, 155.0, peak=0.68)
         else:
-            rx, rz = 67.0, -24.0
-            r_int = bell(sec, 265.0, 275.0, 305.0, 315.0, peak=0.45)
+            rx, rz = 28.0, 16.0
+            r_int = 0.0
 
         # Left flank plume (01:21 - 01:30, tapering smoothly)
         lx, lz = -16.5, 16.0
         l_int = bell(sec, 81.0, 82.8, 88.5, 94.0, peak=0.85)
 
-        # Center plume: colossal brawl column (83..140, full 1.0 across 85..125) + Zone 3 fresh plume (185..205)
-        if sec < 165.0:
+        # Center plume: colossal brawl column (83..140, zero after 140s)
+        if sec < 155.0:
             u_c = max(0.0, min(1.0, (sec - 83.0) / 57.0))
             cx = -1.5 + 6.5 * u_c  # -1.5 -> +5.0
             cz = 15.0
             c_int = bell(sec, 82.5, 85.0, 128.0, 140.0, peak=1.0)
         else:
-            cx = 38.0
-            cz = 14.0
-            c_int = bell(sec, 185.0, 190.0, 199.0, 205.0, peak=0.92)
+            cx, cz = 5.0, 15.0
+            c_int = 0.0
 
         smoke.append({
             "x": round(rx, 2),
@@ -542,12 +578,12 @@ def build_camera_track(n: int, fps: float):
         (56.0, -24.0), (65.0, -14.0), (70.0, -8.0), (76.0, -1.0), (80.0, -1.0),
         (95.0, 0.0), (110.0, 1.0), (125.0, 4.0), (145.0, 28.0), (170.0, 46.0),
         (195.0, 58.0), (220.0, 66.0), (240.0, 76.0), (255.0, 76.0), (310.0, 76.0),
-        (345.0, 76.0), (370.0, 76.0), (388.0, 76.0),
+        (345.0, 76.0), (365.0, 82.0), (388.0, 96.0),
     ]
     tz_knots = [
         (0.0, 15.2), (65.0, 14.8), (78.0, 14.6), (118.0, 13.0), (145.0, 9.5),
         (170.0, 2.0), (195.0, -8.0), (225.0, -18.5), (240.0, -24.0), (255.0, -24.0), (310.0, -24.0),
-        (345.0, -24.0), (370.0, -24.0), (388.0, -24.0),
+        (345.0, -24.0), (365.0, -26.0), (388.0, -36.0),
     ]
     fov_knots = [
         (0.0, 36.0), (28.0, 32.0), (40.0, 38.0), (58.0, 40.0), (66.0, 32.0),
@@ -756,20 +792,369 @@ def build_simulation():
     runners_118_r = pick_front_bottom(red_uv, N_ZENIT, 3, used_special)
     guard_red_id = pick_front_bottom(red_uv, N_ZENIT, 1, used_special)[0]
 
-    # Exact smooth non-teleporting path for Agent 140 (2.02m White Panama) along the outside north edge
-    # of Ледовый мост entrance A=(66.0, -24.0) during sec = 308..345:
-    #   05:20 (320s): (62.5, -20.5)
-    #   05:28 (328s): (65.0, -20.8)
-    #   05:37 (337s): (66.5, -21.0)  [exact parapet spot, X <= 66.5 -> 0 river violations]
-    #   05:43 (343s): (70.5, -24.0)  [smoothly reconnects on bridge deck via (66.2, -22.2) -> (68.2, -23.2)]
+    # =========================================================================
+    # LATE-PHASE (02:30 - 06:28, sec = 150..388) INDEPENDENT RNG & PARAMETERS
+    # (Separate RNG so 00:00 - 02:30 stays 100% bit-for-bit intact!)
+    # =========================================================================
+    rng_late = np.random.default_rng(20050629)
+
+    LATE_STRAGGLERS = [134, 135, 136, 137, 294, 295, 296, 297, 298]
+    LATE_STRAGGLER_ANCHORS = {
+        134: (8.5, 11.2),
+        135: (17.2, 4.8),
+        136: (28.5, 12.6),
+        137: (35.2, 7.4),
+        294: (11.8, 6.4),
+        295: (19.6, 13.0),
+        296: (24.4, 8.8),
+        297: (31.5, 4.2),
+        298: (36.8, 10.8),
+    }
+    LATE_STRAGGLER_DRIFT_END = {
+        134: (51.0, -14.0), 135: (54.5, -18.5), 136: (58.0, -16.0), 137: (60.5, -21.0),
+        138: (52.5, -19.5), 139: (56.0, -23.0),
+        294: (50.0, -17.0), 295: (53.5, -22.5), 296: (57.5, -25.0),
+        297: (60.0, -18.5), 298: (61.5, -24.5), 299: (55.0, -15.5),
+    }
+
+    # Pocket brawl offsets for 150..225s (5 distinct organic brawl knots)
+    pocket_r = rng_late.uniform(1.4, 6.2, size=N_CROWD).astype(np.float32)
+    pocket_ang = rng_late.uniform(0.0, 2.0 * math.pi, size=N_CROWD).astype(np.float32)
+    pocket_omega = rng_late.uniform(0.22, 0.58, size=N_CROWD).astype(np.float32) * rng_late.choice([-1.0, 1.0], size=N_CROWD).astype(np.float32)
+
+    # Individual Zenit main-body break-away time onto bridge (218..226s)
+    z_break_t = rng_late.uniform(218.0, 226.0, size=N_ZENIT).astype(np.float32)
+    z_bridge_rank = np.linspace(0.0, 1.0, 134, dtype=np.float32)
+    rng_late.shuffle(z_bridge_rank)
+    z_bridge_v = rng_late.uniform(-1.82, 1.82, size=N_ZENIT).astype(np.float32)
+
+    # Individual Zenit scatter vectors for 363..388s (врассыпную to the RIGHT / south-east!)
+    # Angles in [-1.12, -0.05] rad -> dx > 0 (east), dz < 0 (south / right of bridge exit!)
+    z_flee_ang = rng_late.uniform(-1.12, -0.05, size=N_ZENIT).astype(np.float32)
+    z_flee_spd = rng_late.uniform(1.85, 3.35, size=N_ZENIT).astype(np.float32)
+    z_flee_delay = np.zeros(N_ZENIT, dtype=np.float32)
+    z_flee_delay[:134] = 360.8 + 4.4 * (1.0 - z_bridge_rank) + rng_late.uniform(-0.4, 0.4, size=134).astype(np.float32)
+
+    # Spartak bridge rank (140..259 = 120 bridge fighters; 140..171 = 32 vanguard pursuers)
+    r_bridge_rank = np.linspace(0.0, 1.0, 120, dtype=np.float32)
+    rng_late.shuffle(r_bridge_rank)
+    # Keep vanguard (140..171) near the front half of the bridge (except id=140 Panama who starts at west entrance!)
+    r_bridge_rank[:32] = rng_late.uniform(0.68, 0.99, size=32).astype(np.float32)
+    r_bridge_rank[0] = 0.08
+    r_bridge_rank[32:] = rng_late.uniform(0.02, 0.85, size=88).astype(np.float32)
+    r_bridge_v = rng_late.uniform(-1.82, 1.82, size=N_SPARTAK).astype(np.float32)
+
+    # Individual trickle arrival times for Spartak stream (195..259 -> indices 55..119 in Spartak)
+    r_trickle_arrive = np.linspace(252.0, 275.5, 65, dtype=np.float32)
+    rng_late.shuffle(r_trickle_arrive)
+    r_trickle_start_x = rng_late.uniform(30.0, 52.0, size=65).astype(np.float32)
+    r_trickle_start_z = rng_late.uniform(-10.0, 9.0, size=65).astype(np.float32)
+
+    # Loose scattered bridge-entrance spectators (260..293 = 34 Spartak, stratified over X=52..65.5, Z=-30..-14)
+    spec_x = np.empty(34, dtype=np.float32)
+    spec_z = np.empty(34, dtype=np.float32)
+    for k in range(34):
+        col = k % 6
+        row = k // 6
+        spec_x[k] = 52.2 + (col + 0.5 + rng_late.uniform(-0.35, 0.35)) * (13.0 / 6.0)
+        spec_z[k] = -29.6 + (row + 0.5 + rng_late.uniform(-0.35, 0.35)) * (15.2 / 6.0)
+    spec_perm = rng_late.permutation(34)
+    spec_x = spec_x[spec_perm]
+    spec_z = spec_z[spec_perm]
+
+    # Spartak vanguard chase targets on far bank (X=88.5..98.0, Z=-20.5..-32.0)
+    vanguard_x = rng_late.uniform(88.8, 97.8, size=32).astype(np.float32)
+    vanguard_z = rng_late.uniform(-31.8, -20.8, size=32).astype(np.float32)
+
+    # Exact smooth non-teleporting path for Agent 140 (2.02m White Panama) on Ледовый мост (sec = 285..346):
+    #   285..324.0s : in Spartak crowd near west bridge entrance (X=65..67.3, Z=-22.4..-21.85)
+    #   324.0..325.2s : steps outside north iron railing (Z=-20.65)
+    #   325.2..338.5s : walks steadily east outside north railing (X: 67.5 -> 76.2, Z=-20.65)
+    #   338.5..340.5s : climbs onto top of iron railing at combat line (X=76.4, Z=-21.20)
+    #   340.5..342.2s : leaps with both feet ONTO ZENIT (X: 76.4 -> 78.6, Z: -21.20 -> -24.0)
+    #   342.2..346.0s : fights forward with Spartak vanguard across bridge
     panama_x_knots = [
-        (308.0, 62.0), (314.0, 61.5), (320.0, 62.5), (328.0, 65.0),
-        (337.0, 66.5), (339.2, 66.2), (341.0, 68.2), (343.0, 70.5),
+        (285.0, 65.2), (305.0, 66.0), (320.0, 66.8), (324.0, 67.3),
+        (325.2, 67.5), (332.0, 71.9), (338.5, 76.2), (340.5, 76.4),
+        (342.2, 78.6), (346.0, 80.2),
     ]
     panama_z_knots = [
-        (308.0, -23.0), (314.0, -21.2), (320.0, -20.5), (328.0, -20.8),
-        (337.0, -21.0), (339.2, -22.2), (341.0, -23.2), (343.0, -24.0),
+        (285.0, -22.3), (305.0, -22.1), (320.0, -21.95), (324.0, -21.85),
+        (325.2, -20.65), (332.0, -20.65), (338.5, -20.65), (340.5, -21.20),
+        (342.2, -24.00), (346.0, -24.00),
     ]
+
+    def bridge_contact_x(sec: float) -> float:
+        base = interp_knots(sec, [
+            (278.0, 75.5),
+            (288.0, 76.0),
+            (305.0, 76.6),
+            (325.0, 77.0),
+            (340.0, 77.3),
+            (342.5, 77.5),
+            (348.0, 80.5),
+            (355.0, 83.2),
+            (363.0, 87.5),
+            (370.0, 88.0),
+        ])
+        w_surge = bell(sec, 286.0, 290.0, 359.0, 363.0, peak=1.0)
+        w_panama_damp = 1.0 - bell(sec, 338.0, 339.5, 342.5, 344.0, peak=0.88)
+        surge = w_surge * w_panama_damp * (0.50 * math.sin(sec * 0.72) + 0.28 * math.sin(sec * 1.41))
+        return float(base + surge)
+
+    def compute_late_targets(sec: float) -> np.ndarray:
+        """
+        Accurate 02:30 - 06:28 (sec = 150..388) choreography:
+          - 150..225s: 5 organic pocket brawls drifting east across parking lot & toward Ледовый дворец
+          - 200..250s: 9 lone stragglers + 3 downed fighters on Zone 2 asphalt
+          - 220..245s: Main Zenit (110) breaks away early onto bridge by 240s; rear pocket skirmishes near corner
+          - 250..278s: Zenit waiting on middle-east bridge (75.2..87.5), Spartak trickling in, CLEAR 8m GAP (67.2..75.2)
+          - 278..288s: Spartak charges -> 2nd clash right in middle of bridge (X ~ 76)
+          - 288..363s: Continuous active bridge battle grinding 76 -> 77.5 (341s) -> 83 (355s) -> 87.5 (363s)
+          - 275..355s: 30 Spartak stragglers/spectators loosely scattered around bridge entrance (52..65.5, -30..-14)
+          - 363..388s: Zenit scatters врассыпную to the RIGHT (X=90..138, Z=-22..-58); 32 reds chase onto far bank
+        """
+        lt = np.zeros((N_CROWD, 2), dtype=np.float32)
+
+        # --- 1. Compute 5 pocket brawl positions for 150..242s ---
+        p1_cx = interp_knots(sec, [(150.0, 34.0), (175.0, 45.0), (200.0, 55.0), (222.0, 60.5), (240.0, 62.0)])
+        p1_cz = interp_knots(sec, [(150.0, -8.0), (175.0, -13.0), (200.0, -17.0), (222.0, -20.5), (240.0, -22.5)])
+
+        p2_cx = interp_knots(sec, [(150.0, 26.0), (175.0, 38.0), (200.0, 50.0), (222.0, 58.0), (240.0, 60.5)])
+        p2_cz = interp_knots(sec, [(150.0, -3.0), (175.0, -7.0), (200.0, -11.0), (222.0, -16.0), (240.0, -20.0)])
+
+        p3_cx = interp_knots(sec, [(150.0, 18.0), (175.0, 32.0), (200.0, 46.0), (222.0, 56.0), (240.0, 59.0)])
+        p3_cz = interp_knots(sec, [(150.0, 10.0), (175.0, 5.0), (200.0, -1.0), (222.0, -9.0), (240.0, -16.0)])
+
+        # Pocket 4 = Rear skirmish pocket near parking/corner (X=48..62, Z=-14..-2) at 225..244s
+        p4_cx = interp_knots(sec, [(150.0, 12.0), (175.0, 28.0), (200.0, 44.0), (225.0, 53.0), (238.0, 56.0), (248.0, 59.0)])
+        p4_cz = interp_knots(sec, [(150.0, 13.0), (175.0, 9.0), (200.0, 3.0), (225.0, -5.0), (238.0, -8.5), (248.0, -14.0)])
+
+        p5_cx = interp_knots(sec, [(150.0, 14.0), (175.0, 26.0), (200.0, 40.0), (222.0, 50.0), (240.0, 54.0)])
+        p5_cz = interp_knots(sec, [(150.0, 14.0), (175.0, 10.0), (200.0, 4.0), (222.0, -3.0), (240.0, -10.0)])
+
+        def fill_pocket(sl, cx, cz, rx_scale=1.0, rz_scale=0.85):
+            ang = pocket_ang[sl] + sec * pocket_omega[sl]
+            rad = pocket_r[sl] * (0.85 + 0.25 * np.sin(sec * ag_freq_x[sl] * 1.4 + ag_phase_x[sl]))
+            lt[sl, 0] = cx + rad * rx_scale * np.cos(ang) + 0.9 * np.sin(sec * ag_freq_x[sl] * 1.8 + ag_phase_x[sl])
+            lt[sl, 1] = cz + rad * rz_scale * np.sin(ang) + 0.7 * np.cos(sec * ag_freq_z[sl] * 1.6 + ag_phase_z[sl])
+
+        fill_pocket(slice(0, 35), p1_cx, p1_cz)
+        fill_pocket(slice(235, 260), p1_cx + 1.2, p1_cz - 0.6)
+        fill_pocket(slice(35, 70), p2_cx, p2_cz)
+        fill_pocket(slice(260, 294), p2_cx + 1.0, p2_cz + 0.5)
+        fill_pocket(slice(70, 95), p3_cx, p3_cz)
+        fill_pocket(slice(140, 175), p3_cx - 1.0, p3_cz + 0.8)
+        fill_pocket(slice(110, 134), p4_cx + 1.2, p4_cz - 0.5, rx_scale=0.9, rz_scale=0.8)
+        fill_pocket(slice(175, 210), p4_cx - 1.2, p4_cz + 0.5, rx_scale=0.95, rz_scale=0.85)
+        fill_pocket(slice(95, 110), p5_cx + 1.0, p5_cz - 0.5)
+        fill_pocket(slice(210, 235), p5_cx - 1.0, p5_cz + 0.5)
+        # Initialize straggler/downed slices (134..139, 294..299) inside Pocket 5 before 194s so nobody starts at (0,0)!
+        fill_pocket(slice(134, 140), p5_cx - 4.0, p5_cz + 1.0, rx_scale=0.8, rz_scale=0.7)
+        fill_pocket(slice(294, 300), p5_cx - 3.0, p5_cz + 0.5, rx_scale=0.8, rz_scale=0.7)
+
+        # Keep pocket agents strictly west of the river before bridge break-away
+        if sec < 224.0:
+            np.clip(lt[:, 0], -54.0, 65.2, out=lt[:, 0])
+
+        # --- 2. Active Zenit (0..133) Bridge Entry, Waiting, Battle & Right-Scatter ---
+        cx_bat = bridge_contact_x(sec)
+        for i in range(134):
+            rank = float(z_bridge_rank[i])  # 0=front(west), 1=rear(east)
+            zv_off = float(z_bridge_v[i])
+            osc_x = 0.35 * math.sin(sec * float(ag_freq_x[i]) * 2.2 + float(ag_phase_x[i]))
+            osc_z = 0.16 * math.cos(sec * float(ag_freq_z[i]) * 1.9 + float(ag_phase_z[i]))
+
+            if i < 110:
+                # Main Zenit (110 fighters): breaks away early at z_break_t[i] in [218..226],
+                # ALREADY densely occupying bridge (68..84) by 240s, then holding (75.2..87.4) by 250s!
+                t0 = float(z_break_t[i])
+                if sec > t0:
+                    w_br = smoothstep(t0, t0 + 11.0, sec)
+                    if sec < 252.0:
+                        # 220..240: rush onto bridge [68.2..84.5]; 240..252: set up on [75.2..87.3]
+                        bx0 = interp_knots(sec, [(220.0, 64.5), (232.0, 66.5), (240.0, 68.4), (250.0, 75.3)])
+                        bx1 = interp_knots(sec, [(220.0, 66.0), (232.0, 75.0), (240.0, 84.5), (250.0, 87.3)])
+                        bx = bx0 + (bx1 - bx0) * rank + osc_x * 0.4
+                        bz = -24.0 + zv_off + osc_z
+                    elif sec < 278.0:
+                        # Waiting on middle-to-east half of bridge (75.2..87.4), facing west!
+                        bx = 75.3 + (87.3 - 75.3) * rank + osc_x * 0.30
+                        bz = -24.0 + zv_off + osc_z * 0.6
+                    elif sec < float(z_flee_delay[i]):
+                        # Active 2nd clash (278..363s): Zenit front at cx_bat + 0.15, rear up to 87.5
+                        z_front = max(75.3, cx_bat + 0.15)
+                        z_rear = min(87.6, max(z_front + 2.2, z_front + 10.5))
+                        front_w = max(0.0, 1.0 - rank * 2.2)
+                        bx = z_front + (z_rear - z_front) * rank + osc_x * (0.45 + 0.65 * front_w)
+                        bz = -24.0 + zv_off + osc_z * (0.7 + 0.8 * front_w)
+                    else:
+                        # 363..388s: Scatter врассыпную to the RIGHT (south-east: X=90..138, Z=-22..-58)!
+                        dt = sec - float(z_flee_delay[i])
+                        ang = float(z_flee_ang[i])
+                        spd = float(z_flee_spd[i])
+                        start_x = 84.5 + 3.0 * rank
+                        t_exit = max(0.2, (88.5 - start_x) / max(1.5, spd))
+                        if dt <= t_exit:
+                            bx = start_x + (88.5 - start_x) * (dt / t_exit)
+                            bz = -24.0 + zv_off
+                        else:
+                            dt_park = dt - t_exit
+                            bx = 88.5 + spd * dt_park * math.cos(ang) + 0.5 * math.sin(dt_park * 0.9 + float(ag_phase_x[i]))
+                            bz = (-24.0 + zv_off * 0.8) + spd * dt_park * math.sin(ang) + 0.4 * math.cos(dt_park * 0.8 + float(ag_phase_z[i]))
+                            bx = min(138.0, max(88.5, bx))
+                            bz = max(-58.0, min(-21.5, bz))
+                    lt[i, 0] = (1.0 - w_br) * lt[i, 0] + w_br * bx
+                    lt[i, 1] = (1.0 - w_br) * lt[i, 1] + w_br * bz
+            else:
+                # Rear Zenit pocket (110..129, 20 fighters): skirmishes in Pocket 4 until 241s, then sprints onto bridge!
+                t0 = 240.0 + (i - 110) * 0.25
+                if sec > t0:
+                    w_br = smoothstep(t0, t0 + 9.0, sec)
+                    if sec < 278.0:
+                        bx = interp_knots(sec, [(240.0, 65.5), (249.0, 75.5), (255.0, 75.4 + 9.0 * rank)]) + osc_x * 0.3
+                        bz = -24.0 + zv_off + osc_z * 0.6
+                    elif sec < float(z_flee_delay[i]):
+                        z_front = max(75.3, cx_bat + 0.15)
+                        z_rear = min(87.6, max(z_front + 2.2, z_front + 10.5))
+                        bx = z_front + (z_rear - z_front) * rank + osc_x * 0.6
+                        bz = -24.0 + zv_off + osc_z
+                    else:
+                        dt = sec - float(z_flee_delay[i])
+                        ang = float(z_flee_ang[i])
+                        spd = float(z_flee_spd[i])
+                        start_x = 85.0 + 2.5 * rank
+                        t_exit = max(0.2, (88.5 - start_x) / max(1.5, spd))
+                        if dt <= t_exit:
+                            bx = start_x + (88.5 - start_x) * (dt / t_exit)
+                            bz = -24.0 + zv_off
+                        else:
+                            dt_park = dt - t_exit
+                            bx = min(138.0, max(88.5, 88.5 + spd * dt_park * math.cos(ang)))
+                            bz = max(-58.0, min(-21.5, (-24.0 + zv_off * 0.8) + spd * dt_park * math.sin(ang)))
+                    lt[i, 0] = (1.0 - w_br) * lt[i, 0] + w_br * bx
+                    lt[i, 1] = (1.0 - w_br) * lt[i, 1] + w_br * bz
+
+        # --- 3. Spartak Main Bridge Fighters (140..259, 120 fighters) ---
+        for idx in range(120):
+            gid = N_ZENIT + idx  # 140..259
+            rank = (0.08 if sec < 342.0 else 0.96) if idx == 0 else float(r_bridge_rank[idx])  # 1=front(east), 0=rear(west)
+            rv_off = float(r_bridge_v[idx])
+            osc_x = 0.35 * math.sin(sec * float(ag_freq_x[gid]) * 2.1 + float(ag_phase_x[gid]))
+            osc_z = 0.16 * math.cos(sec * float(ag_freq_z[gid]) * 1.8 + float(ag_phase_z[gid]))
+
+            if idx < 55:
+                # Early gathering group (~55 reds, 140..194): arrives loosely near west bridge entrance (60..67.1) by 255s
+                t_gather = 242.0 + (idx % 11) * 0.9
+                if sec > t_gather:
+                    w_g = smoothstep(t_gather, t_gather + 10.0, sec)
+                    if sec < 278.0:
+                        # Strictly X <= 67.1 -> GUARANTEED 8m EMPTY GAP (67.2..75.2)!
+                        gx = 60.0 + 7.0 * rank + osc_x * 0.45
+                        gz = (-23.8 + rv_off * 1.1) if gx > 65.5 else (-23.0 + rv_off * 1.7)
+                        if gx > 65.8:
+                            gz = max(-25.85, min(-22.15, gz))
+                    elif sec < 363.0:
+                        # 278..288: charge onto bridge to middle (76.0); 288..363: continuous grinding battle
+                        r_front = interp_knots(sec, [(278.0, 67.1), (284.0, 74.6), (288.0, cx_bat - 0.10)]) if sec < 288.0 else (cx_bat - 0.10)
+                        r_rear = max(62.5, r_front - 13.5)
+                        front_w = max(0.0, (rank - 0.55) / 0.45)
+                        gx = r_rear + (r_front - r_rear) * rank + osc_x * (0.40 + 0.65 * front_w)
+                        gz = -24.0 + rv_off + osc_z * (0.7 + 0.7 * front_w)
+                        if gx <= 65.8:
+                            gz = -23.5 + rv_off * 1.5
+                    else:
+                        # 363..388s: Vanguard (140..171, 32 reds) chases slightly onto far bank; rest celebrate on bridge!
+                        if idx < 32:
+                            u_ch = smoothstep(363.0, 378.0, sec)
+                            gx = (85.0 + 2.5 * rank) * (1.0 - u_ch) + float(vanguard_x[idx]) * u_ch + osc_x * 0.4
+                            gz = (-24.0 + rv_off) * (1.0 - u_ch) + float(vanguard_z[idx]) * u_ch + osc_z * 0.5
+                        else:
+                            gx = 69.0 + 17.8 * rank + osc_x * 0.5
+                            gz = -24.0 + rv_off + osc_z * 0.5
+                    lt[gid, 0] = (1.0 - w_g) * lt[gid, 0] + w_g * gx
+                    lt[gid, 1] = (1.0 - w_g) * lt[gid, 1] + w_g * gz
+            else:
+                # Trickling Spartak streams (195..259, 65 reds):
+                # Trickle in one-by-one across parking lot & embankment during 245..275s!
+                k = idx - 55
+                t_arr = float(r_trickle_arrive[k])
+                t_start_tr = t_arr - 20.0
+                if sec > 235.0:
+                    w_tr = smoothstep(235.0, 245.0, sec)
+                    if sec < 278.0:
+                        if sec < t_start_tr:
+                            # Still loosely jogging across parking lot (X=34..54)
+                            u_pre = smoothstep(235.0, t_start_tr, sec)
+                            gx = float(r_trickle_start_x[k]) + 5.0 * u_pre + osc_x * 0.6
+                            gz = float(r_trickle_start_z[k]) - 3.0 * u_pre + osc_z * 0.6
+                        elif sec < t_arr:
+                            # Actively trickling one-by-one toward west bridge entrance (X=58..66.6)
+                            u_run = smoothstep(t_start_tr, t_arr, sec)
+                            end_x = 58.0 + 8.6 * rank
+                            end_z = -25.6 + 6.8 * ((rv_off + 1.82) / 3.64)
+                            gx = (float(r_trickle_start_x[k]) + 5.0) * (1.0 - u_run) + end_x * u_run + osc_x * 0.4
+                            gz = (float(r_trickle_start_z[k]) - 3.0) * (1.0 - u_run) + end_z * u_run + osc_z * 0.4
+                        else:
+                            # Arrived at west bridge entrance (strictly X <= 66.8 -> keeps 8m gap clear!)
+                            gx = 58.2 + 8.5 * rank + osc_x * 0.4
+                            gz = -25.6 + 6.4 * ((rv_off + 1.82) / 3.64)
+                            if gx > 65.8:
+                                gz = max(-25.85, min(-22.15, gz))
+                    elif sec < 363.0:
+                        r_front = interp_knots(sec, [(278.0, 66.8), (285.0, 74.0), (289.0, cx_bat - 0.25)]) if sec < 289.0 else (cx_bat - 0.20)
+                        r_rear = max(61.5, r_front - 14.8)
+                        gx = r_rear + (r_front - r_rear) * rank + osc_x * 0.45
+                        gz = -24.0 + rv_off + osc_z * 0.6
+                        if gx <= 65.8:
+                            gz = -23.5 + rv_off * 1.6
+                    else:
+                        # Celebrating on the bridge (X=68..86.5)
+                        gx = 68.5 + 17.8 * rank + osc_x * 0.5
+                        gz = -24.0 + rv_off + osc_z * 0.5
+                    lt[gid, 0] = (1.0 - w_tr) * lt[gid, 0] + w_tr * gx
+                    lt[gid, 1] = (1.0 - w_tr) * lt[gid, 1] + w_tr * gz
+
+        # --- 4. Loose Scattered Bridge-Entrance Stragglers / Spectators (260..293, 34 Spartak, Point 11) ---
+        if sec > 240.0:
+            w_sp = smoothstep(240.0, 260.0, sec)
+            w_cel = smoothstep(355.0, 372.0, sec)
+            for k in range(34):
+                gid = 260 + k
+                sx = float(spec_x[k]) + 1.1 * math.sin(sec * float(ag_freq_x[gid]) * 0.55 + float(ag_phase_x[gid]))
+                sz = float(spec_z[k]) + 1.0 * math.cos(sec * float(ag_freq_z[gid]) * 0.50 + float(ag_phase_z[gid]))
+                # Gently drift closer to bridge entrance during celebration (355..388s)
+                cx_cel = 61.5 + (k % 10) * 0.95
+                cz_cel = -25.4 + (k // 10) * 1.4
+                tx_s = (1.0 - w_cel) * sx + w_cel * cx_cel
+                tz_s = (1.0 - w_cel) * sz + w_cel * cz_cel
+                lt[gid, 0] = (1.0 - w_sp) * lt[gid, 0] + w_sp * tx_s
+                lt[gid, 1] = (1.0 - w_sp) * lt[gid, 1] + w_sp * tz_s
+
+        # --- 5. Zone 2 Late Stragglers (9) & Late Downed Fighters (3) during 190..250s (Point 2) ---
+        w_z2_stay = smoothstep(168.0, 194.0, sec)
+        if w_z2_stay > 0.001:
+            w_drift = smoothstep(250.0, 298.0, sec)
+            for gid in LATE_STRAGGLERS:
+                ax, az = LATE_STRAGGLER_ANCHORS[gid]
+                ex, ez = LATE_STRAGGLER_DRIFT_END[gid]
+                # Slowly walking/jogging or watching on Zone 2 parking lot
+                wx = ax + 1.8 * math.sin(sec * float(ag_freq_x[gid]) * 0.45 + float(ag_phase_x[gid]))
+                wz = az + 1.4 * math.cos(sec * float(ag_freq_z[gid]) * 0.40 + float(ag_phase_z[gid]))
+                px = (1.0 - w_drift) * wx + w_drift * ex
+                pz = (1.0 - w_drift) * wz + w_drift * ez
+                lt[gid, 0] = (1.0 - w_z2_stay) * lt[gid, 0] + w_z2_stay * px
+                lt[gid, 1] = (1.0 - w_z2_stay) * lt[gid, 1] + w_z2_stay * pz
+
+            for gid in LATE_DOWNED_IDS:
+                dx_d, dz_d = LATE_DOWNED_POS[gid]
+                ex, ez = LATE_STRAGGLER_DRIFT_END[gid]
+                px = (1.0 - w_drift) * dx_d + w_drift * ex
+                pz = (1.0 - w_drift) * dz_d + w_drift * ez
+                lt[gid, 0] = (1.0 - w_z2_stay) * lt[gid, 0] + w_z2_stay * px
+                lt[gid, 1] = (1.0 - w_z2_stay) * lt[gid, 1] + w_z2_stay * pz
+
+        return lt
 
     def compute_targets(sec: float) -> np.ndarray:
         targets = np.zeros((N_CROWD, 2), dtype=np.float32)
@@ -940,71 +1325,16 @@ def build_simulation():
             targets[:, 0] = (1.0 - w_tac_vec) * targets[:, 0] + w_tac_vec * tac_x
             targets[:, 1] = (1.0 - w_tac_vec) * targets[:, 1] + w_tac_vec * tac_z
 
-        # --- EVENT 5: BATTLE OF ЛЕДОВЫЙ МОСТ (sec = 240..388, 04:00 - 06:28) ---
-        # Bridge centerline: A = (66.0, -24.0) -> B = (88.0, -24.0), len 22.0m, width 5.6m (strictly Z in [-26.0, -22.0])
-        if w_bridge_phase > 0.001:
-            # --- Zenit on Ледовый мост & Far-Bank Park Footpath ---
-            # 240..255: driven onto bridge X in [67, 87], Z in [-26.0, -22.0] (t in [0.06, 0.94])
-            # 255..345: 90-second bridgehead battle, Zenit pushed steadily east from [0.06, 0.94] -> [0.46, 0.98]
-            # 345..388: Zenit retreats off B=(88, -24) up park footpath (88, -24) -> (104, -14) -> (116, -4)
-            z_tmin = interp_knots(sec, [
-                (238.0, -0.15), (255.0, 0.06), (285.0, 0.18), (315.0, 0.32), (345.0, 0.46),
-                (362.0, 1.05), (376.0, 1.24), (388.0, 1.40),
-            ])
-            z_tmax = interp_knots(sec, [
-                (238.0, 0.35), (255.0, 0.94), (285.0, 0.95), (315.0, 0.96), (345.0, 0.98),
-                (362.0, 1.56), (376.0, 1.82), (388.0, 2.00),
-            ])
-            # zu=1 is front (faces Spartak at lower t), zu=0 is rear (higher t toward B / park)
-            z_t = z_tmin + (z_tmax - z_tmin) * (1.0 - zu)
-            z_t += 0.018 * np.sin(sec * ag_freq_x[:N_ZENIT] * 1.8 + ag_phase_x[:N_ZENIT])
-            z_perp = (zv - 0.5) * 3.70 + 0.10 * np.cos(sec * ag_freq_z[:N_ZENIT] * 1.6 + ag_phase_z[:N_ZENIT])
-            np.clip(z_perp, -1.94, 1.94, out=z_perp)
+        # --- LATE PHASE BLEND (sec > 150.0, 02:30 - 06:28) ---
+        # Smoothly replaces old 150..388 targets while leaving 00:00 - 02:30 (sec <= 150.0) 100% untouched!
+        if sec > 150.0:
+            w_late = smoothstep(150.0, 162.0, sec)
+            late_tgt = compute_late_targets(sec)
+            targets[:, 0] = (1.0 - w_late) * targets[:, 0] + w_late * late_tgt[:, 0]
+            targets[:, 1] = (1.0 - w_late) * targets[:, 1] + w_late * late_tgt[:, 1]
 
-            bx_z, bz_z = bridge_to_world(np.clip(z_t, -0.25, 1.0), z_perp)
-            m_fp = z_t > 1.0
-            if np.any(m_fp):
-                s_fp = np.clip((z_t[m_fp] - 1.0) / 1.0, 0.0, 1.0)
-                fpx, fpz = footpath_point(s_fp)
-                # Spread gently across footpath width (~3.8m), perpendicular to (+16, +10) = (-0.53, +0.85)
-                fp_off = (zv[m_fp] - 0.5) * 3.8
-                bx_z[m_fp] = np.maximum(88.2, fpx - fp_off * 0.53)
-                bz_z[m_fp] = fpz + fp_off * 0.85
-
-            targets[:N_ZENIT, 0] = (1.0 - w_bridge_phase) * targets[:N_ZENIT, 0] + w_bridge_phase * bx_z
-            targets[:N_ZENIT, 1] = (1.0 - w_bridge_phase) * targets[:N_ZENIT, 1] + w_bridge_phase * bz_z
-
-            # --- Spartak on Embankment Apron (240..255), Bridgehead Battle (255..345), Victory Deck (345..388) ---
-            r_tmin = interp_knots(sec, [
-                (238.0, -0.55), (255.0, -0.38), (285.0, -0.32), (315.0, -0.25), (345.0, -0.18),
-                (362.0, 0.05), (376.0, 0.06), (388.0, 0.06),
-            ])
-            r_tmax = interp_knots(sec, [
-                (238.0, -0.02), (255.0, 0.04), (285.0, 0.18), (315.0, 0.32), (345.0, 0.48),
-                (362.0, 0.94), (376.0, 0.95), (388.0, 0.95),
-            ])
-            # ru=1 is front (highest t, pushing onto bridge), ru=0 is rear (lowest t, on embankment apron)
-            r_t = r_tmin + (r_tmax - r_tmin) * ru
-            r_t += 0.018 * np.sin(sec * ag_freq_x[N_ZENIT:] * 1.8 + ag_phase_x[N_ZENIT:])
-
-            w_victory_deck = smoothstep(346.0, 362.0, sec)
-            # Embankment apron right north/west of bridge entrance A=(66, -24): X in [58.5, 65.2], Z in [-25.6, -13.0]
-            apron_x = 58.5 + (65.2 - 58.5) * rv
-            apron_z = -25.6 + (-13.0 - (-25.6)) * (1.0 - ru)
-            # Funnel smoothly into Z in [-25.95, -22.05] when r_t >= -0.02
-            r_perp = (rv - 0.5) * 3.70 + 0.10 * np.cos(sec * ag_freq_z[N_ZENIT:] * 1.6 + ag_phase_z[N_ZENIT:])
-            np.clip(r_perp, -1.94, 1.94, out=r_perp)
-            bx_r, bz_r = bridge_to_world(r_t, r_perp)
-
-            w_apron = np.clip((-0.02 - r_t) / 0.24, 0.0, 1.0) * (1.0 - w_victory_deck)
-            bx_r = (1.0 - w_apron) * bx_r + w_apron * apron_x
-            bz_r = (1.0 - w_apron) * bz_r + w_apron * apron_z
-
-            targets[N_ZENIT:N_CROWD, 0] = (1.0 - w_bridge_phase) * targets[N_ZENIT:N_CROWD, 0] + w_bridge_phase * bx_r
-            targets[N_ZENIT:N_CROWD, 1] = (1.0 - w_bridge_phase) * targets[N_ZENIT:N_CROWD, 1] + w_bridge_phase * bz_r
-
-        # --- CRITICAL: AGENT 140 (2.02m Giant in White Panama) ZERO TELEPORTING (sec = 308..347) ---
-        w_panama_parapet = bell(sec, 308.0, 316.0, 343.0, 347.0, peak=1.0)
+        # --- CRITICAL: AGENT 140 (2.02m Giant in White Panama) ZERO TELEPORTING (sec = 276..346) ---
+        w_panama_parapet = bell(sec, 276.0, 285.0, 344.0, 347.0, peak=1.0)
         if w_panama_parapet > 0.001:
             px_p = interp_knots(sec, panama_x_knots)
             pz_p = interp_knots(sec, panama_z_knots)
@@ -1121,10 +1451,14 @@ def build_simulation():
                 step_vec[over, 1] *= scale
         nxt = cur + step_vec
 
-        # Lock downed fighter cleanly on asphalt during sec 117.5..135.0
+        # Lock downed fighters cleanly on asphalt
         if DOWNED_START_SEC <= sec <= 135.0:
             nxt[DOWNED_ID, 0] = 10.5
             nxt[DOWNED_ID, 1] = 4.2
+        if LATE_DOWNED_WINDOW[0] <= sec <= LATE_DOWNED_WINDOW[1]:
+            for ldid, (ldx, ldz) in LATE_DOWNED_POS.items():
+                nxt[ldid, 0] = ldx
+                nxt[ldid, 1] = ldz
 
         clamp_to_walkable(nxt)
         nxt = apply_repulsion(nxt, min_dist=0.50, iters=3, strength=0.44)
@@ -1132,12 +1466,27 @@ def build_simulation():
         if DOWNED_START_SEC <= sec <= 135.0:
             nxt[DOWNED_ID, 0] = 10.5
             nxt[DOWNED_ID, 1] = 4.2
-        if 308.0 <= sec <= 347.0:
-            w_p = bell(sec, 308.0, 316.0, 343.0, 347.0, peak=1.0)
+        if LATE_DOWNED_WINDOW[0] <= sec <= LATE_DOWNED_WINDOW[1]:
+            for ldid, (ldx, ldz) in LATE_DOWNED_POS.items():
+                nxt[ldid, 0] = ldx
+                nxt[ldid, 1] = ldz
+        if 276.0 <= sec <= 347.0:
+            w_p = bell(sec, 276.0, 285.0, 344.0, 347.0, peak=1.0)
             px_k = interp_knots(sec, panama_x_knots)
             pz_k = interp_knots(sec, panama_z_knots)
             nxt[PANAMA_ID, 0] = (1.0 - w_p) * nxt[PANAMA_ID, 0] + w_p * px_k
             nxt[PANAMA_ID, 1] = (1.0 - w_p) * nxt[PANAMA_ID, 1] + w_p * pz_k
+        if 313.5 <= sec <= 347.0:
+            cx_r = bridge_contact_x(sec)
+            for rc in RAILING_CLIMBERS:
+                t0, t1 = rc["t_start"], rc["t_end"]
+                w_rc = bell(sec, t0 - 1.4, t0, t1, t1 + 1.4, peak=1.0)
+                if w_rc > 0.001:
+                    cid = rc["id"]
+                    z_rail = -21.25 if rc["side"] == "north" else -26.75
+                    x_rail = min(84.5, max(71.5, cx_r + rc["x_offset"]))
+                    nxt[cid, 0] = (1.0 - w_rc) * nxt[cid, 0] + w_rc * x_rail
+                    nxt[cid, 1] = (1.0 - w_rc) * nxt[cid, 1] + w_rc * z_rail
 
         pos_all[t] = nxt
         cur = nxt
@@ -1156,12 +1505,27 @@ def build_simulation():
         if DOWNED_START_SEC <= sec <= 135.0:
             pos_all[t, DOWNED_ID, 0] = 10.5
             pos_all[t, DOWNED_ID, 1] = 4.2
-        if 308.0 <= sec <= 347.0:
-            w_p = bell(sec, 308.0, 316.0, 343.0, 347.0, peak=1.0)
+        if LATE_DOWNED_WINDOW[0] <= sec <= LATE_DOWNED_WINDOW[1]:
+            for ldid, (ldx, ldz) in LATE_DOWNED_POS.items():
+                pos_all[t, ldid, 0] = ldx
+                pos_all[t, ldid, 1] = ldz
+        if 276.0 <= sec <= 347.0:
+            w_p = bell(sec, 276.0, 285.0, 344.0, 347.0, peak=1.0)
             px_k = interp_knots(sec, panama_x_knots)
             pz_k = interp_knots(sec, panama_z_knots)
             pos_all[t, PANAMA_ID, 0] = (1.0 - w_p) * pos_all[t, PANAMA_ID, 0] + w_p * px_k
             pos_all[t, PANAMA_ID, 1] = (1.0 - w_p) * pos_all[t, PANAMA_ID, 1] + w_p * pz_k
+        if 313.5 <= sec <= 347.0:
+            cx_r = bridge_contact_x(sec)
+            for rc in RAILING_CLIMBERS:
+                t0, t1 = rc["t_start"], rc["t_end"]
+                w_rc = bell(sec, t0 - 1.4, t0, t1, t1 + 1.4, peak=1.0)
+                if w_rc > 0.001:
+                    cid = rc["id"]
+                    z_rail = -21.25 if rc["side"] == "north" else -26.75
+                    x_rail = min(84.5, max(71.5, cx_r + rc["x_offset"]))
+                    pos_all[t, cid, 0] = (1.0 - w_rc) * pos_all[t, cid, 0] + w_rc * x_rail
+                    pos_all[t, cid, 1] = (1.0 - w_rc) * pos_all[t, cid, 1] + w_rc * z_rail
 
     # --- Assemble Full 302-Agent Trajectories & Compute Natural Facing Yaw ---
     traj = np.zeros((NUM_FRAMES, TOTAL_AGENTS, 3), dtype=np.float32)
@@ -1195,6 +1559,24 @@ def build_simulation():
     dx_g = 10.5 - traj[f_kd0:f_kd1, guard_red_id, 0]
     dz_g = 4.2 - traj[f_kd0:f_kd1, guard_red_id, 1]
     traj[f_kd0:f_kd1, guard_red_id, 2] = np.arctan2(-dz_g, dx_g)
+
+    # Explicit yaw for Zenit waiting on bridge (250..278s): face west (yaw = pi)
+    f_w0, f_w1 = int(round(250.0 * FPS)), int(round(278.0 * FPS))
+    traj[f_w0:f_w1, :134, 2] = math.pi
+
+    # Explicit yaw for Panama Giant (id=140) walking outside north railing & leaping onto Zenit:
+    #   325.0..338.5s: facing south toward the railing (yaw = +pi/2 -> Three.js rotation.y = 0, +Z_three)
+    #   338.5..342.2s: facing south-east onto Zenit (yaw = +0.90)
+    f_pw0, f_pw1 = int(round(325.0 * FPS)), int(round(338.5 * FPS))
+    f_pj1 = int(round(342.2 * FPS))
+    traj[f_pw0:f_pw1, PANAMA_ID, 2] = math.pi * 0.5
+    traj[f_pw1:f_pj1, PANAMA_ID, 2] = 0.90
+
+    # Explicit yaw for Bridge Railing Climbers: face inward toward the crowd on the bridge deck
+    for rc in RAILING_CLIMBERS:
+        fc0 = int(round(rc["t_start"] * FPS))
+        fc1 = int(round(rc["t_end"] * FPS))
+        traj[fc0:fc1, rc["id"], 2] = (math.pi * 0.5) if rc["side"] == "north" else (-math.pi * 0.5)
 
     # --- 2 Lawn Spectators (upper lawn in Zone 2) ---
     for t in range(NUM_FRAMES):
@@ -1294,13 +1676,29 @@ def main():
     traj, agents_meta = build_simulation()
 
     # --- Strict Okkervil River & Ледовый мост Safety Verification ---
-    # ZERO agents may EVER be in 66.5 < X < 87.5 unless strictly on Ледовый мост (Z in [-26.2, -21.8])!
+    # ZERO agents may EVER be in 66.5 < X < 87.5 unless strictly on Ледовый мост (Z in [-26.2, -21.8]),
+    # with ONLY TWO explicit exceptions:
+    #   1) PANAMA_ID (140) during 324.0..341.5s walking outside/on north railing (Z in [-26.2, -20.4])
+    #   2) RAILING_CLIMBERS during [t_start-1.5, t_end+1.5] on railings (Z in [-27.0, -21.0])
+    def count_unintended_river_violations(xs_arr, zs_arr):
+        viol = (xs_arr > 66.5) & (xs_arr < 87.5) & ((zs_arr < -26.2) | (zs_arr > -21.8))
+        # Allow PANAMA_ID outside north railing during 324.0..341.5s
+        f_p0 = int(round(324.0 * FPS))
+        f_p1 = int(round(341.5 * FPS)) + 1
+        viol[f_p0:f_p1, PANAMA_ID] &= (zs_arr[f_p0:f_p1, PANAMA_ID] < -26.2) | (zs_arr[f_p0:f_p1, PANAMA_ID] > -20.4)
+        # Allow RAILING_CLIMBERS on iron railings during [t_start-1.5, t_end+1.5]
+        for rc in RAILING_CLIMBERS:
+            fc0 = max(0, int(round((rc["t_start"] - 1.5) * FPS)))
+            fc1 = min(NUM_FRAMES, int(round((rc["t_end"] + 1.5) * FPS)) + 1)
+            cid = rc["id"]
+            viol[fc0:fc1, cid] &= (zs_arr[fc0:fc1, cid] < -27.0) | (zs_arr[fc0:fc1, cid] > -21.0)
+        return int(viol.sum())
+
     xs_all = traj[:, :N_CROWD, 0]
     zs_all = traj[:, :N_CROWD, 1]
-    in_river_mask = (xs_all > 66.5) & (xs_all < 87.5) & ((zs_all < -26.2) | (zs_all > -21.8))
-    river_violations = int(in_river_mask.sum())
+    river_violations = count_unintended_river_violations(xs_all, zs_all)
     if river_violations > 0:
-        raise RuntimeError(f"OKKERVIL RIVER VIOLATION: {river_violations} agent-frames in water (66.5 < X < 87.5, Z not in [-26.2, -21.8])!")
+        raise RuntimeError(f"OKKERVIL RIVER VIOLATION: {river_violations} unintended agent-frames in water!")
 
     # Verify Event 1 two-block gap at sec = 60.0
     f60 = int(round(60.0 * FPS))
@@ -1309,17 +1707,32 @@ def main():
     block_gap = front_min_x - rear_max_x
     print(f"\nEvent 1 Check (sec=60.0): Front[0..84] minX={front_min_x:.2f}, Rear[85..139] maxX={rear_max_x:.2f}, gap={block_gap:.2f}m")
 
-    # Verify Agent 140 zero-teleporting during sec = 310..350
-    f310, f350 = int(round(310.0 * FPS)), int(round(350.0 * FPS))
-    p140 = traj[f310:f350 + 1, PANAMA_ID, :2]
+    # Verify Agent 140 zero-teleporting during sec = 285..347
+    f285, f347 = int(round(285.0 * FPS)), int(round(347.0 * FPS))
+    p140 = traj[f285:f347 + 1, PANAMA_ID, :2]
     step_d = np.hypot(np.diff(p140[:, 0]), np.diff(p140[:, 1]))
     print(
-        f"Agent 140 Check (sec=310..350): max step={step_d.max():.2f}m/frame | "
-        f"320s=({traj[int(320*FPS), PANAMA_ID, 0]:.2f},{traj[int(320*FPS), PANAMA_ID, 1]:.2f}) -> "
-        f"328s=({traj[int(328*FPS), PANAMA_ID, 0]:.2f},{traj[int(328*FPS), PANAMA_ID, 1]:.2f}) -> "
-        f"337s=({traj[int(337*FPS), PANAMA_ID, 0]:.2f},{traj[int(337*FPS), PANAMA_ID, 1]:.2f}) -> "
-        f"343s=({traj[int(343*FPS), PANAMA_ID, 0]:.2f},{traj[int(343*FPS), PANAMA_ID, 1]:.2f})"
+        f"Agent 140 Check (sec=285..347): max step={step_d.max():.2f}m/frame | "
+        f"325s=({traj[int(325*FPS), PANAMA_ID, 0]:.2f},{traj[int(325*FPS), PANAMA_ID, 1]:.2f}) -> "
+        f"335s=({traj[int(335*FPS), PANAMA_ID, 0]:.2f},{traj[int(335*FPS), PANAMA_ID, 1]:.2f}) -> "
+        f"340.8s=({traj[int(round(340.8*FPS)), PANAMA_ID, 0]:.2f},{traj[int(round(340.8*FPS)), PANAMA_ID, 1]:.2f}) -> "
+        f"342.0s=({traj[int(round(342.0*FPS)), PANAMA_ID, 0]:.2f},{traj[int(round(342.0*FPS)), PANAMA_ID, 1]:.2f})"
     )
+
+    # Verify detailed late-phase checkpoints (240, 260, 285, 335, 340.8, 342.0, 355, 375)
+    print("\n--- Late-Phase Verification Checkpoints ---")
+    for sec_v in [240.0, 260.0, 285.0, 335.0, 340.8, 342.0, 355.0, 375.0]:
+        fv = min(int(round(sec_v * FPS)), NUM_FRAMES - 1)
+        z_act_x = traj[fv, :134, 0]
+        r_br_x = traj[fv, 140:260, 0]
+        px140, pz140, py140 = traj[fv, PANAMA_ID]
+        z_front_p05 = float(np.percentile(z_act_x, 5))
+        r_front_p95 = float(np.percentile(r_br_x, 95))
+        print(
+            f"  t={sec_v:5.1f}s | id=140: ({px140:5.2f}, {pz140:6.2f}, yaw={py140:5.2f}) | "
+            f"Zenit[0..133] X:[{z_act_x.min():5.1f}..{z_act_x.max():5.1f}] (front p05={z_front_p05:5.1f}) | "
+            f"Spartak[140..259] X:[{r_br_x.min():5.1f}..{r_br_x.max():5.1f}] (front p95={r_front_p95:5.1f})"
+        )
 
     # Verify organic staggered scatter (sec = 115..160) max speed & south fan-out toward Ледовый дворец
     f115, f160 = int(round(115.0 * FPS)), int(round(160.0 * FPS))
@@ -1361,18 +1774,22 @@ def main():
     actual_bytes = OUT_BIN.stat().st_size
     assert actual_bytes == expected_bytes, f"Binary size mismatch: {actual_bytes} != {expected_bytes}"
 
-    # Verify quantized binary also has ZERO Okkervil river violations!
+    # Verify quantized binary also has ZERO unintended Okkervil river violations!
     q_read = np.fromfile(OUT_BIN, dtype="<i2").reshape((NUM_FRAMES, TOTAL_AGENTS, 3))
     qx = q_read[:, :N_CROWD, 0] / SCALE_POS
     qz = q_read[:, :N_CROWD, 1] / SCALE_POS
-    q_river_viol = int(((qx > 66.5) & (qx < 87.5) & ((qz < -26.2) | (qz > -21.8))).sum())
-    assert q_river_viol == 0, f"Quantized binary has {q_river_viol} Okkervil river violations!"
+    q_river_viol = count_unintended_river_violations(qx, qz)
+    assert q_river_viol == 0, f"Quantized binary has {q_river_viol} unintended Okkervil river violations!"
 
     # --- Build & Write scene_meta.json ---
     vehicles = build_vehicles(NUM_FRAMES, FPS)
     smoke = build_smoke_series(NUM_FRAMES, FPS)
     flare_arc = build_flare_arc(NUM_FRAMES, FPS)
     camera_track = build_camera_track(NUM_FRAMES, FPS)
+    railing_climbers_meta = [
+        {"id": rc["id"], "side": rc["side"], "t_start": rc["t_start"], "t_end": rc["t_end"]}
+        for rc in RAILING_CLIMBERS
+    ]
 
     scene_meta = {
         "meta": {
@@ -1389,10 +1806,18 @@ def main():
             "downed_id": DOWNED_ID,
             "downed_start_sec": DOWNED_START_SEC,
             "downed_end_sec": DOWNED_END_SEC,
+            "late_downed_ids": LATE_DOWNED_IDS,
+            "late_downed_window": LATE_DOWNED_WINDOW,
             "green_shirt_id": GREEN_SHIRT_ID,
             "panama_id": PANAMA_ID,
+            "panama_events": PANAMA_EVENTS,
+            "railing_climbers": railing_climbers_meta,
             "flare_waver_id": FLARE_WAVER_ID,
         },
+        "late_downed_ids": LATE_DOWNED_IDS,
+        "late_downed_window": LATE_DOWNED_WINDOW,
+        "railing_climbers": railing_climbers_meta,
+        "panama_events": PANAMA_EVENTS,
         "agents": agents_meta,
         "vehicles": vehicles,
         "smoke": smoke,

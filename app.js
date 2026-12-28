@@ -105,6 +105,9 @@ let scalePos = 100.0;
 let scaleYaw = 1000.0;
 let handheldFlareRig = null;
 let flareWaverAgentId = 143;
+let railingClimbersMap = new Map();
+let lateDownedSet = new Set();
+let lateDownedWindow = [200.0, 250.0];
 
 // --- App State ---
 let currentTime = 0.0;
@@ -591,7 +594,7 @@ function getGroundY(x, zWorld) {
     const px = BR_AX + t * BR_DX;
     const pz = BR_AZ + t * BR_DZ;
     const perp = Math.hypot(x - px, zWorld - pz);
-    if (perp < 3.4) {
+    if (perp < 3.85) {
       return 0.06 + 1.05 * Math.sin(Math.PI * t);
     }
   }
@@ -605,6 +608,19 @@ async function init() {
   scalePos = sceneData.meta.scale_pos || 100.0;
   scaleYaw = sceneData.meta.scale_yaw || 1000.0;
   flareWaverAgentId = sceneData.meta.flare_waver_id ?? 143;
+
+  railingClimbersMap = new Map();
+  if (Array.isArray(sceneData.meta.railing_climbers)) {
+    for (const rc of sceneData.meta.railing_climbers) {
+      if (rc && rc.id !== undefined) {
+        railingClimbersMap.set(rc.id, rc);
+      }
+    }
+  }
+  lateDownedSet = new Set(Array.isArray(sceneData.meta.late_downed_ids) ? sceneData.meta.late_downed_ids : []);
+  if (Array.isArray(sceneData.meta.late_downed_window) && sceneData.meta.late_downed_window.length >= 2) {
+    lateDownedWindow = [Number(sceneData.meta.late_downed_window[0]), Number(sceneData.meta.late_downed_window[1])];
+  }
 
   const binRes = await fetch(sceneData.meta.binary_url || 'data/trajectories.bin');
   const buf = await binRes.arrayBuffer();
@@ -718,13 +734,18 @@ function updateSceneAtTime(sec) {
   const inMeleePhase =
     (sec >= 77.6 && sec <= 152.0) ||
     (sec >= 178.0 && sec <= 212.0) ||
-    (sec >= 252.0 && sec <= 355.0);
+    (sec >= 252.0 && sec <= 368.0);
 
   const downedId = sceneData.meta.downed_id ?? -1;
   const downedStart = sceneData.meta.downed_start_sec ?? 117.5;
   const downedEnd = sceneData.meta.downed_end_sec ?? 145.0;
   const greenShirtId = sceneData.meta.green_shirt_id ?? -1;
   const panamaId = sceneData.meta.panama_id ?? 140;
+  const panamaEvents = sceneData.meta.panama_events || {};
+  const pWalkStart = panamaEvents.walk_start ?? 325.0;
+  const pClimbStart = panamaEvents.climb_start ?? 338.5;
+  const pJumpStart = panamaEvents.jump_start ?? 340.5;
+  const pJumpEnd = panamaEvents.jump_end ?? 342.2;
 
   // Recompute nearest opponent pairs only when keyframe changes (5Hz)
   if (f0 !== lastOppFrame) {
@@ -789,96 +810,93 @@ function updateSceneAtTime(sec) {
     ag.elbowL.rotation.set(-0.20, 0, 0);
     ag.elbowR.rotation.set(-0.20, 0, 0);
 
-    // NON-TELEPORTING 2.02m White Panama (id = 140, sec = 337.0..343.0, 05:37-05:43) on Ледовый мост (z_three = +24)
-    if (i === panamaId && sec >= 337.0 && sec <= 343.0) {
-      const parapetX = 66.5;
-      const parapetZ = -21.0;
-      const parapetY = 1.52;
-      const landX = 70.5;
-      const landZ = -24.0;
-      const jumpFaceYaw = Math.PI * 0.5 + Math.atan2(landZ - parapetZ, landX - parapetX);
-
-      if (sec < 340.5) {
-        // 337.0 - 340.5: Slowly, deliberately climbs up onto the left concrete parapet (64.2, 14.1, Y = 1.52)
-        const u = (sec - 337.0) / 3.5;
-        const posBlend = THREE.MathUtils.smoothstep(u, 0.0, 0.25);
-        const cx = THREE.MathUtils.lerp(x, parapetX, posBlend);
-        const cz = THREE.MathUtils.lerp(z, parapetZ, posBlend);
-        const climbProgress = THREE.MathUtils.smoothstep(u, 0.06, 0.82);
-        const cy = THREE.MathUtils.lerp(groundY, parapetY, climbProgress);
-
-        ag.root.position.set(cx, cy, -cz);
-        ag.root.rotation.y = jumpFaceYaw;
-
-        if (u < 0.82) {
-          // Deliberate step-by-step climb: hands gripping parapet, alternating knees lifting
-          const stepPhase = u / 0.82;
-          const step1 = Math.sin(THREE.MathUtils.clamp(stepPhase * 2.0, 0, 1) * Math.PI);
-          const step2 = Math.sin(THREE.MathUtils.clamp((stepPhase - 0.45) * 2.0, 0, 1) * Math.PI);
-          ag.hipsGroup.position.y = 0.78 + 0.06 * stepPhase;
-          ag.torsoGroup.rotation.x = 0.34 - 0.14 * stepPhase;
-          ag.legL.rotation.x = -0.85 * step1;
-          ag.kneeL.rotation.x = 1.15 * step1 + 0.15;
-          ag.legR.rotation.x = -0.82 * step2;
-          ag.kneeR.rotation.x = 1.10 * step2 + 0.15;
-          // Hands gripping top edge of concrete parapet and pulling body up
-          ag.armL.rotation.x = -1.35 + 0.45 * stepPhase;
-          ag.armR.rotation.x = -1.35 + 0.45 * stepPhase;
-          ag.elbowL.rotation.x = -0.95 + 0.35 * stepPhase;
-          ag.elbowR.rotation.x = -0.95 + 0.35 * stepPhase;
-        } else {
-          // 339.87 - 340.5: Balanced on parapet, coiling knees for two-footed launch
-          const coil = (u - 0.82) / 0.18;
-          ag.hipsGroup.position.y = 0.88 - coil * 0.22;
-          ag.torsoGroup.rotation.x = 0.14 + coil * 0.32;
-          ag.legL.rotation.x = -0.22 - coil * 0.32;
-          ag.legR.rotation.x = -0.22 - coil * 0.32;
-          ag.kneeL.rotation.x = 0.25 + coil * 0.72;
-          ag.kneeR.rotation.x = 0.25 + coil * 0.72;
-          ag.armL.rotation.x = -0.35 + coil * 0.75;
-          ag.armR.rotation.x = -0.35 + coil * 0.75;
-          ag.armL.rotation.z = 0.32;
-          ag.armR.rotation.z = -0.32;
-        }
-      } else if (sec < 341.8) {
-        // 340.5 - 341.8: TWO-FOOTED JUMP INTO THE CROWD!
-        const u = (sec - 340.5) / 1.3;
-        const lx = THREE.MathUtils.lerp(parapetX, landX, u);
-        const lz = THREE.MathUtils.lerp(parapetZ, landZ, u);
-        const landY = getGroundY(landX, landZ);
-        const ly = THREE.MathUtils.lerp(parapetY, landY + 0.10, u) + 1.40 * 4.0 * u * (1.0 - u);
-
-        ag.root.position.set(lx, ly, -lz);
-        ag.root.rotation.y = jumpFaceYaw;
-        ag.torsoGroup.rotation.x = 0.38 + u * 0.22;
-        // BOTH LEGS TOGETHER!
+    // Point 10: 2.02m White Panama (id === 140) — outside-railing sidestep + rail climb + two-footed flying leap onto Zenit
+    if (i === panamaId && sec >= pWalkStart && sec <= pJumpEnd) {
+      const inwardYaw = (-z < 24.0) ? 0.0 : Math.PI;
+      if (sec < pClimbStart) {
+        // Phase A (walk_start .. climb_start): Sidestepping carefully outside the iron railing (water side)
+        ag.root.position.set(x, groundY + 0.12, -z);
+        ag.root.rotation.y = inwardYaw;
+        const stepCyc = sec * 4.2 + ag.meta.phase;
+        const st = Math.sin(stepCyc);
+        ag.hipsGroup.position.y = 0.85 + Math.abs(Math.cos(stepCyc)) * 0.025;
+        ag.legL.rotation.x = st * 0.22;
+        ag.legR.rotation.x = -st * 0.22;
+        ag.legL.rotation.z = 0.08 + Math.max(0, st) * 0.12;
+        ag.legR.rotation.z = -0.08 - Math.max(0, -st) * 0.12;
+        ag.kneeL.rotation.x = 0.18 + Math.max(0, st) * 0.22;
+        ag.kneeR.rotation.x = 0.18 + Math.max(0, -st) * 0.22;
+        ag.torsoGroup.rotation.x = 0.18;
+        // Reaching forward/inward to hold onto the top of the iron railing
+        ag.armL.rotation.x = -1.15;
+        ag.armR.rotation.x = -1.05;
+        ag.armL.rotation.z = 0.14;
+        ag.armR.rotation.z = -0.14;
+        ag.elbowL.rotation.x = -0.55;
+        ag.elbowR.rotation.x = -0.55;
+      } else if (sec < pJumpStart) {
+        // Phase B (climb_start .. jump_start): Climbing onto the top of the 0.95m iron railing & coiling to spring
+        const u = THREE.MathUtils.clamp((sec - pClimbStart) / Math.max(0.01, pJumpStart - pClimbStart), 0, 1);
+        const climbY = groundY + 0.12 + 0.88 * Math.min(1, u * 1.4);
+        ag.root.position.set(x, climbY, -z);
+        ag.root.rotation.y = inwardYaw;
+        ag.hipsGroup.position.y -= 0.18;
         ag.legL.rotation.x = -0.65;
         ag.legR.rotation.x = -0.65;
-        ag.kneeL.rotation.x = 0.55;
-        ag.kneeR.rotation.x = 0.55;
-        // Arms spread wide in mid-air
-        ag.armL.rotation.x = -1.45;
-        ag.armR.rotation.x = -1.45;
-        ag.armL.rotation.z = 0.72;
-        ag.armR.rotation.z = -0.72;
-        ag.elbowL.rotation.x = -0.30;
-        ag.elbowR.rotation.x = -0.30;
+        ag.kneeL.rotation.x = 1.15;
+        ag.kneeR.rotation.x = 1.15;
+        ag.torsoGroup.rotation.x = 0.35;
+        // Arms spread for balance on top of the iron rail
+        ag.armL.rotation.x = -0.55;
+        ag.armR.rotation.x = -0.55;
+        ag.armL.rotation.z = 0.55;
+        ag.armR.rotation.z = -0.55;
+        ag.elbowL.rotation.x = -0.45;
+        ag.elbowR.rotation.x = -0.45;
       } else {
-        // 341.8 - 343.0: Lands smoothly into trajectory at (x, z)
-        const u = (sec - 341.8) / 1.2;
-        const smooth = THREE.MathUtils.smoothstep(u, 0.0, 1.0);
-        const lx = THREE.MathUtils.lerp(landX, x, smooth);
-        const lz = THREE.MathUtils.lerp(landZ, z, smooth);
-        const ly = getGroundY(lx, lz);
-        ag.root.position.set(lx, ly, -lz);
-        ag.root.rotation.y = THREE.MathUtils.lerp(jumpFaceYaw, Math.PI * 0.5 - yaw, smooth);
-        ag.hipsGroup.position.y = THREE.MathUtils.lerp(0.62, 0.86, smooth);
-        ag.legL.rotation.x = THREE.MathUtils.lerp(-0.45, 0.0, smooth);
-        ag.legR.rotation.x = THREE.MathUtils.lerp(-0.45, 0.0, smooth);
-        ag.kneeL.rotation.x = THREE.MathUtils.lerp(1.05, 0.18, smooth);
-        ag.kneeR.rotation.x = THREE.MathUtils.lerp(1.05, 0.18, smooth);
-        ag.torsoGroup.rotation.x = THREE.MathUtils.lerp(0.45, 0.10, smooth);
+        // Phase C (jump_start .. jump_end): Two-footed flying leap from railing top into Zenit crowd
+        const u = THREE.MathUtils.clamp((sec - pJumpStart) / Math.max(0.01, pJumpEnd - pJumpStart), 0, 1);
+        const startY = 1.00;
+        const arcY = startY * (1 - u) + 0.78 * Math.sin(Math.PI * u);
+        ag.root.position.set(x, groundY + arcY, -z);
+        ag.root.rotation.y = Math.PI * 0.5 - yaw;
+        ag.legL.rotation.x = -1.05 + 0.35 * u;
+        ag.legR.rotation.x = -1.05 + 0.35 * u;
+        ag.kneeL.rotation.x = 0.75 - 0.3 * u;
+        ag.kneeR.rotation.x = 0.75 - 0.3 * u;
+        ag.torsoGroup.rotation.x = -0.22;
+        ag.armL.rotation.x = -1.4;
+        ag.armR.rotation.x = -1.4;
+        ag.armL.rotation.z = 0.55;
+        ag.armR.rotation.z = -0.55;
+        ag.elbowL.rotation.x = -0.25;
+        ag.elbowR.rotation.x = -0.25;
       }
+      continue;
+    }
+
+    // Point 9: Bridge Railing Climbers (05:15 - 05:45) perched on iron railings throwing downward punches
+    const rc = railingClimbersMap.get(ag.meta.id);
+    if (rc && sec >= rc.t_start && sec <= rc.t_end) {
+      const ramp = Math.max(0, Math.min(1, (sec - rc.t_start) / 0.8, (rc.t_end - sec) / 0.8));
+      ag.root.position.set(x, groundY + 0.92 * ramp, -z);
+      ag.root.rotation.y = rc.side === 'south' ? Math.PI : 0.0;
+      const swingCyc = sec * (5.2 + (i % 4) * 0.45) + ag.meta.phase * 2.3;
+      const swingL = Math.max(0, Math.sin(swingCyc));
+      const swingR = Math.max(0, -Math.sin(swingCyc));
+      ag.hipsGroup.position.y = 0.88 - 0.14 * ramp;
+      ag.legL.rotation.x = -0.55 * ramp;
+      ag.legR.rotation.x = -0.55 * ramp;
+      ag.kneeL.rotation.x = 1.05 * ramp;
+      ag.kneeR.rotation.x = 1.05 * ramp;
+      ag.torsoGroup.rotation.x = 0.42 * ramp;
+      ag.torsoGroup.rotation.y = Math.sin(swingCyc) * 0.34 * ramp;
+      ag.armL.rotation.x = (-0.85 - swingL * 0.75) * ramp;
+      ag.armL.rotation.z = (0.22 + swingL * 0.18) * ramp;
+      ag.elbowL.rotation.x = -0.95 + swingL * 0.65;
+      ag.armR.rotation.x = (-0.85 - swingR * 0.75) * ramp;
+      ag.armR.rotation.z = (-0.22 - swingR * 0.18) * ramp;
+      ag.elbowR.rotation.x = -0.95 + swingR * 0.65;
       continue;
     }
 
@@ -894,6 +912,25 @@ function updateSceneAtTime(sec) {
       ag.elbowL.rotation.x = -1.1;
       ag.armR.rotation.x = -0.3;
       ag.elbowR.rotation.x = -0.6;
+      continue;
+    }
+
+    // Point 2: Late downed fighters on Zone 2 parking lot (smooth 1.5s fall/get-up transitions)
+    if (lateDownedSet.has(ag.meta.id) && sec >= lateDownedWindow[0] && sec <= lateDownedWindow[1]) {
+      const ldDrop = Math.max(
+        0,
+        Math.min(1, (sec - lateDownedWindow[0]) / 1.5, (lateDownedWindow[1] - sec) / 1.5)
+      );
+      ag.root.position.set(x, groundY + 0.16 * ldDrop, -z);
+      ag.root.rotation.set(Math.PI * 0.49 * ldDrop, Math.PI * 0.5 - yaw, 0.25 * ldDrop);
+      ag.legL.rotation.x = -0.35 * ldDrop;
+      ag.kneeL.rotation.x = 0.85 * ldDrop;
+      ag.legR.rotation.x = -0.15 * ldDrop;
+      ag.kneeR.rotation.x = 0.45 * ldDrop;
+      ag.armL.rotation.x = -0.8 * ldDrop;
+      ag.elbowL.rotation.x = -0.20 - 0.90 * ldDrop;
+      ag.armR.rotation.x = -0.3 * ldDrop;
+      ag.elbowR.rotation.x = -0.20 - 0.40 * ldDrop;
       continue;
     }
 

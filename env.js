@@ -3379,18 +3379,17 @@ function buildOkkervilRiver(envGroup, radialAOTex) {
   }
 
   // Lush riverbank & far-bank park trees framing the Okkervil valley
-  // (strictly clear of X ∈ [60, 88.5], Клочков мост z = -26, Ледовый мост z = +24, & NE park footpath)
+  // (strictly clear of X ∈ [60, 88.5], Клочков мост z = -26, Ледовый мост exit (88..98, +20..+32), & SE park footpath)
   const riverTrees = [
     [52.5, -42.0, 0.98, 511],
     [56.5, -56.0, 1.06, 512],
-    [93.0, -48.0, 1.04, 513],
-    [96.0, -37.0, 1.08, 514],
-    [94.5, -14.5, 1.05, 515],
-    [103.5, -16.0, 0.98, 516],
-    [93.0, -3.5, 1.02, 517],
-    [104.5, -4.0, 1.08, 518],
-    [94.0, 7.5, 0.98, 519],
-    [92.5, 34.0, 1.10, 520],
+    [94.5, -48.0, 1.04, 513],
+    [97.0, -37.0, 1.08, 514],
+    [95.5, -14.5, 1.05, 515],
+    [104.5, -16.0, 0.98, 516],
+    [95.0, -3.5, 1.02, 517],
+    [106.5, -4.0, 1.08, 518],
+    [95.5, 7.5, 0.98, 519],
   ];
   for (const [tx, tz, sc, sd] of riverTrees) {
     envGroup.add(makeDeciduousTree(tx, tz, sc, sd, radialAOTex));
@@ -3855,23 +3854,31 @@ function buildOkkervilBridge(envGroup, aoTex, radialAOTex) {
 }
 
 function buildParkFootpath(envGroup) {
-  // Curving pale park footpath starting on far east bank at B = (88.0, +24.0)
-  // curving northeast toward (104, +14) -> (116, +4)
-  const pathMat = new THREE.MeshStandardMaterial({ color: '#c4bdb1', roughness: 0.92 });
-  const edgeMat = new THREE.MeshStandardMaterial({ color: '#9c968b', roughness: 0.94 });
+  // White/light-gray concrete park footpath coming off the east end of Ледовый мост B = (88.0, +24.0),
+  // going slightly east and curving RIGHT (+z_three, toward south-east) across the open park meadow:
+  // (88, +24) -> (104, +30) -> (128, +48) -> (150, +62)
+  const pathMat = new THREE.MeshStandardMaterial({ color: '#d4cfc6', roughness: 0.90 });
+  const edgeMat = new THREE.MeshStandardMaterial({ color: '#aca69c', roughness: 0.93 });
 
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(88.0, 0.02, 24.0),
-    new THREE.Vector3(96.0, 0.02, 19.5),
-    new THREE.Vector3(104.0, 0.02, 14.0),
-    new THREE.Vector3(110.5, 0.02, 9.2),
-    new THREE.Vector3(116.0, 0.02, 4.0),
+    new THREE.Vector3(96.5, 0.02, 26.2),
+    new THREE.Vector3(104.0, 0.02, 30.0),
+    new THREE.Vector3(116.0, 0.02, 38.5),
+    new THREE.Vector3(128.0, 0.02, 48.0),
+    new THREE.Vector3(139.0, 0.02, 55.5),
+    new THREE.Vector3(150.0, 0.02, 62.0),
   ]);
 
-  const segs = 34;
+  const segs = 64;
   const pathW = 3.2;
-  const slabGeo = new THREE.BoxGeometry(1.35, 0.05, pathW);
-  const edgeGeo = new THREE.BoxGeometry(1.36, 0.07, 0.14);
+  const slabGeo = new THREE.BoxGeometry(1.45, 0.05, pathW);
+  const edgeGeo = new THREE.BoxGeometry(1.46, 0.07, 0.14);
+
+  const slabIM = new THREE.InstancedMesh(slabGeo, pathMat, segs);
+  const edgeIM = new THREE.InstancedMesh(edgeGeo, edgeMat, segs * 2);
+  const dummy = new THREE.Object3D();
+  let edgeIdx = 0;
 
   for (let i = 0; i < segs; i++) {
     const t = (i + 0.5) / segs;
@@ -3879,22 +3886,29 @@ function buildParkFootpath(envGroup) {
     const tan = curve.getTangent(t);
     const yaw = -Math.atan2(tan.z, tan.x);
 
-    const slab = new THREE.Mesh(slabGeo, pathMat);
-    slab.position.set(pt.x, 0.015, pt.z);
-    slab.rotation.y = yaw;
-    slab.receiveShadow = true;
-    envGroup.add(slab);
+    dummy.position.set(pt.x, 0.015, pt.z);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    slabIM.setMatrixAt(i, dummy.matrix);
 
     for (const side of [-1, 1]) {
       const nx = -tan.z * side * (pathW / 2);
       const nz = tan.x * side * (pathW / 2);
-      const edge = new THREE.Mesh(edgeGeo, edgeMat);
-      edge.position.set(pt.x + nx, 0.025, pt.z + nz);
-      edge.rotation.y = yaw;
-      edge.receiveShadow = true;
-      envGroup.add(edge);
+      dummy.position.set(pt.x + nx, 0.025, pt.z + nz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.updateMatrix();
+      edgeIM.setMatrixAt(edgeIdx++, dummy.matrix);
     }
   }
+
+  slabIM.instanceMatrix.needsUpdate = true;
+  slabIM.receiveShadow = true;
+  envGroup.add(slabIM);
+
+  edgeIM.instanceMatrix.needsUpdate = true;
+  edgeIM.receiveShadow = true;
+  envGroup.add(edgeIM);
 }
 
 function buildHighRiseTower({ x, z, width = 20, depth = 13, floors = 14, brickHex = '#944a3b', trimHex = '#cbc5ba', rotY = 0, aoTex }) {
@@ -4933,19 +4947,30 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
     new THREE.Vector3(55.0, 0.02, 62.0),
     new THREE.Vector3(55.0, 0.02, 82.0),
   ]);
-  const eastCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(89.5, 0.02, 28.0),
-    new THREE.Vector3(90.0, 0.02, 42.0),
-    new THREE.Vector3(90.5, 0.02, 58.0),
-    new THREE.Vector3(90.0, 0.02, 72.0),
-    new THREE.Vector3(89.5, 0.02, 82.0),
+  const eastSouthCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(91.0, 0.02, 26.8),
+    new THREE.Vector3(91.0, 0.02, 42.0),
+    new THREE.Vector3(91.0, 0.02, 58.0),
+    new THREE.Vector3(91.0, 0.02, 72.0),
+    new THREE.Vector3(91.0, 0.02, 82.0),
+  ]);
+  const eastNorthCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(91.0, 0.02, 21.2),
+    new THREE.Vector3(91.0, 0.02, 8.0),
+    new THREE.Vector3(91.0, 0.02, -6.0),
+    new THREE.Vector3(91.0, 0.02, -21.0),
   ]);
 
   const slabMatrices = [];
   const edgeMatrices = [];
   const dummy = new THREE.Object3D();
 
-  for (const [curve, segs] of [[westCurve, 56], [eastCurve, 74]]) {
+  for (const [curve, segs, widthScale] of [
+    [westCurve, 56, 1.0],
+    [eastSouthCurve, 44, 0.78],
+    [eastNorthCurve, 34, 0.78],
+  ]) {
+    const halfW = (pathW * widthScale) / 2;
     for (let i = 0; i < segs; i++) {
       const t = (i + 0.5) / segs;
       const pt = curve.getPoint(t);
@@ -4954,15 +4979,16 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
 
       dummy.position.set(pt.x, 0.015, pt.z);
       dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(1, 1, widthScale);
       dummy.updateMatrix();
       slabMatrices.push(dummy.matrix.clone());
 
       for (const side of [-1, 1]) {
-        const nx = -tan.z * side * (pathW / 2);
-        const nz = tan.x * side * (pathW / 2);
+        const nx = -tan.z * side * halfW;
+        const nz = tan.x * side * halfW;
         dummy.position.set(pt.x + nx, 0.025, pt.z + nz);
         dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         edgeMatrices.push(dummy.matrix.clone());
       }
@@ -4981,7 +5007,7 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
   edgeIM.receiveShadow = true;
   g.add(edgeIM);
 
-  // 2. Park benches along both riverfront footpaths facing the river
+  // 2. Park benches along riverfront footpaths (strictly clear of bridge exit 88..98, z=20..32)
   const woodMat = new THREE.MeshStandardMaterial({ color: '#7a5234', roughness: 0.84 });
   const ironMat = new THREE.MeshStandardMaterial({ color: '#2e343b', roughness: 0.56, metalness: 0.58 });
   for (const t of [0.18, 0.42, 0.66, 0.86]) {
@@ -4991,11 +5017,13 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
     wb.rotation.y = Math.PI / 2;
     g.add(wb);
 
-    const ep = eastCurve.getPoint(t);
-    const eb = createParkBench(woodMat, ironMat);
-    eb.position.set(ep.x - 1.9, 0.015, ep.z);
-    eb.rotation.y = -Math.PI / 2;
-    g.add(eb);
+    const ep = eastSouthCurve.getPoint(t);
+    if (ep.z > 36.0) {
+      const eb = createParkBench(woodMat, ironMat);
+      eb.position.set(ep.x - 1.7, 0.015, ep.z);
+      eb.rotation.y = -Math.PI / 2;
+      g.add(eb);
+    }
   }
 
   // 3. Clusters of 42 lush birch / oak / pine trees using shared geometries & InstancedMesh (60 FPS!)
@@ -5020,7 +5048,9 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
   const aoDiscGeo = new THREE.PlaneGeometry(4.2, 4.2);
   aoDiscGeo.rotateX(-Math.PI / 2);
 
-  // Curated park tree clusters on West Bank (X = 52..69) & East Bank (X = 83..114), z = +4..+82
+  // Curated park tree clusters on West Bank (X = 52..69) & extended Far-East Bank Meadow (X = 94..160, z = -56..+88)
+  // Leaving plenty of open green meadow directly east & southeast of Ледовый мост (X = 88..138, z = 14..50)
+  // for the fleeing Zenit crowd to scatter across!
   const treeSpots = [
     // West bank grove (between Ice Palace plaza X=48 and west river bank)
     [53.5, 11.5, 'birch', 1.05], [57.8, 14.0, 'oak', 0.96], [52.5, 20.5, 'pine', 1.08],
@@ -5029,16 +5059,23 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
     [59.5, 62.5, 'oak', 0.95], [53.5, 69.5, 'pine', 1.10], [60.5, 74.0, 'birch', 1.02],
     [55.0, 79.0, 'oak', 0.96], [69.0, 16.5, 'birch', 0.88], [69.5, 34.0, 'birch', 0.92],
     [70.2, 52.0, 'oak', 0.94], [71.5, 71.0, 'birch', 0.90],
-    // East bank riverside park & meadow (X = 83..114, z = +4..+82)
-    [83.5, 8.0, 'oak', 1.06], [91.5, 6.5, 'birch', 1.02], [100.5, 9.5, 'pine', 1.12],
-    [108.5, 12.0, 'oak', 1.08], [94.0, 16.5, 'birch', 0.96], [104.0, 19.5, 'oak', 1.05],
-    [83.0, 26.0, 'birch', 0.98], [95.5, 28.5, 'pine', 1.14], [107.0, 29.0, 'birch', 1.00],
-    [113.0, 22.0, 'oak', 1.06], [93.0, 37.5, 'oak', 1.10], [102.5, 39.5, 'birch', 0.95],
-    [111.5, 41.5, 'pine', 1.08], [84.0, 44.5, 'birch', 0.94], [95.0, 49.5, 'pine', 1.06],
-    [105.0, 52.5, 'oak', 1.12], [112.5, 55.0, 'birch', 0.98], [85.0, 59.5, 'oak', 1.02],
-    [97.0, 62.0, 'birch', 1.04], [107.5, 65.0, 'pine', 1.10], [87.0, 72.5, 'birch', 0.96],
-    [99.5, 74.5, 'oak', 1.08], [110.0, 75.5, 'birch', 1.02], [89.0, 80.5, 'pine', 1.04],
-    [103.5, 81.5, 'oak', 0.98],
+    // East bank northern park meadow (z = -56..-34 and -18..+10)
+    [106.0, -52.0, 'birch', 1.06], [118.0, -45.0, 'oak', 1.10], [132.0, -50.0, 'birch', 1.02],
+    [146.0, -42.0, 'oak', 1.08], [156.0, -54.0, 'birch', 1.04], [114.0, -35.0, 'birch', 0.96],
+    [138.0, -36.0, 'oak', 1.04], [154.0, -34.0, 'birch', 1.00],
+    [116.0, -14.0, 'birch', 1.04], [128.0, -16.5, 'oak', 1.10], [144.0, -12.0, 'birch', 1.02],
+    [156.0, -16.0, 'oak', 1.08], [118.0, -2.0, 'birch', 0.98], [134.0, -4.5, 'oak', 1.06],
+    [152.0, -1.5, 'birch', 1.05], [102.0, 6.5, 'birch', 1.00], [116.0, 8.0, 'oak', 1.04],
+    [136.0, 6.0, 'birch', 1.02], [154.0, 8.5, 'oak', 1.10],
+    // Far-east meadow backdrop behind the open grass field (X = 140..160, z = +16..+52)
+    [144.0, 18.0, 'birch', 1.04], [155.0, 22.0, 'oak', 1.12], [147.0, 31.0, 'birch', 0.98],
+    [158.0, 36.0, 'oak', 1.06], [152.0, 46.0, 'birch', 1.04],
+    // Southern far-bank meadow & park (z = +44..+86, keeping SE footpath & open field clear)
+    [96.0, 44.0, 'oak', 1.06], [103.5, 52.0, 'birch', 1.00], [112.5, 56.5, 'oak', 1.08],
+    [97.0, 62.0, 'birch', 1.04], [108.0, 66.0, 'pine', 1.08], [122.0, 64.0, 'birch', 1.02],
+    [136.0, 68.0, 'oak', 1.10], [152.0, 72.0, 'birch', 1.04], [99.5, 74.5, 'oak', 1.08],
+    [112.0, 77.5, 'birch', 1.02], [128.0, 79.0, 'oak', 1.06], [144.0, 82.0, 'birch', 1.00],
+    [104.5, 84.5, 'oak', 0.98], [158.0, 84.0, 'oak', 1.04],
   ];
 
   const birchTrunks = [];
@@ -5050,10 +5087,10 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
 
   for (const [tx, tz, kind, sc] of treeSpots) {
     // Keep all park trees strictly clear of наб. РЕКИ ОККЕРВИЛЬ (X = 60.5..66.5),
-    // the 14m Okkervil River + banks (X = 67..87), Ледовый мост (z = +24), and far-bank towers (X >= 106, z <= 48)
-    if (tx > 58.2 && tx < 90.5) continue;
-    if (tx > 86.0 && tz > 17.5 && tz < 29.0) continue;
-    if (tx > 105.0 && tz < 48.0) continue;
+    // the 14m Okkervil River + banks + east riverside path (X = 67..93.2),
+    // and Ледовый мост exit (X = 88..100, z = +19..+33)
+    if (tx > 58.2 && tx < 93.5) continue;
+    if (tx > 86.0 && tx < 102.0 && tz > 18.0 && tz < 34.0) continue;
     // Ground contact AO
     dummy.position.set(tx, 0.016, tz);
     dummy.rotation.set(0, 0, 0);
@@ -5130,6 +5167,28 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
     false
   );
 
+  // 3b. Scattered low-poly park bushes across the far-east meadow (X = 95..162, z = -54..+86),
+  // keeping the bridge exit (88..102, 18..34) and central open grass field directly east/SE of the bridge clear
+  const bushGeo = makeJitteredClusterGeo(0.85, 1, 8846, 1.35, 0.78, 1.25);
+  const bushMat = new THREE.MeshStandardMaterial({ color: '#395e29', roughness: 0.90, flatShading: true });
+  const bushSpots = [
+    [98.0, -44.0, 1.05], [112.0, -48.0, 1.15], [126.0, -41.0, 0.95], [142.0, -48.0, 1.10],
+    [102.0, -14.0, 1.00], [121.0, -12.0, 1.12], [139.0, -15.0, 0.98], [153.0, -9.0, 1.08],
+    [98.0, -1.0, 0.95], [114.0, 4.0, 1.05], [131.0, 2.0, 1.15], [148.0, 5.0, 1.00],
+    [142.0, 24.0, 1.12], [154.0, 28.0, 1.05], [146.0, 40.0, 0.98], [157.0, 48.0, 1.10],
+    [97.5, 48.5, 1.02], [107.0, 58.0, 1.15], [118.0, 62.0, 0.96], [134.0, 72.0, 1.08],
+    [148.0, 76.0, 1.04], [103.0, 78.0, 1.00], [124.0, 82.0, 1.12],
+  ];
+  const bushMats = [];
+  for (const [bx, bz, bs] of bushSpots) {
+    dummy.position.set(bx, 0.42 * bs, bz);
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+    dummy.scale.setScalar(bs);
+    dummy.updateMatrix();
+    bushMats.push(dummy.matrix.clone());
+  }
+  pushIM(bushGeo, bushMat, bushMats, true, true);
+
   // 4. Distant SPb residential blocks framing the southern horizon (z_three ≈ +85..+90, facing north)
   g.add(buildHighRiseTower({
     x: -42, z: 89, width: 22, depth: 12, floors: 12,
@@ -5205,19 +5264,19 @@ export function buildEnvironment(scene, renderer) {
   const aoTex = makeAOStripTexture();
   const radialAOTex = makeRadialAOTexture();
 
-  // 2. Ground (340x310 sculpted with deeply carved Okkervil River channel), Asphalt Lot & Upper Road
+  // 2. Ground (380x310 sculpted with deeply carved Okkervil River channel, covering X ∈ [-154, +226]), Asphalt Lot & Upper Road
   const grassTex = makeGrassTextures();
-  grassTex.map.repeat.set(34, 31);
-  grassTex.bumpMap.repeat.set(34, 31);
+  grassTex.map.repeat.set(38, 31);
+  grassTex.bumpMap.repeat.set(38, 31);
 
-  const groundGeo = new THREE.PlaneGeometry(340, 310, 240, 140);
+  const groundGeo = new THREE.PlaneGeometry(380, 310, 270, 140);
   groundGeo.rotateX(-Math.PI / 2);
   // Deeply carve the straight North-South Okkervil River channel (centered at X = +77.0):
   // Flat riverbed y = -1.8m across X ∈ [70, 84], sloping smoothly up to y = 0 at X = 67 and X = 87,
   // guaranteeing ZERO grass pokes through the blue-teal water plane at y = -0.45m!
   const gPos = groundGeo.attributes.position;
   for (let i = 0; i < gPos.count; i++) {
-    const wx = gPos.getX(i) + 16;
+    const wx = gPos.getX(i) + 36;
     const wz = gPos.getZ(i) - 5;
     if (wz >= -98 && wz <= 98) {
       const dist = Math.abs(wx - OKKERVIL_CENTER_X);
@@ -5241,7 +5300,7 @@ export function buildEnvironment(scene, renderer) {
       roughness: 0.95,
     })
   );
-  ground.position.set(16, -0.025, -5);
+  ground.position.set(36, -0.025, -5);
   ground.receiveShadow = true;
   envGroup.add(ground);
 
@@ -5394,11 +5453,13 @@ export function buildEnvironment(scene, renderer) {
   buildOkkervilBridge(envGroup, aoTex, radialAOTex);
   buildParkFootpath(envGroup);
 
-  // Far-east-bank Leningrad/SPb red-brick & white high-rise apartment towers (X = +112..+126, z_three = -10..+45)
-  envGroup.add(buildHighRiseTower({ x: 118, z: -6, width: 20, depth: 13, floors: 15, brickHex: '#944a3b', trimHex: '#d2ccc2', rotY: -Math.PI / 2, aoTex }));
-  envGroup.add(buildHighRiseTower({ x: 122, z: 17, width: 21, depth: 13, floors: 16, brickHex: '#cbc5ba', trimHex: '#9a4d3d', rotY: -Math.PI / 2 - 0.05, aoTex }));
-  envGroup.add(buildHighRiseTower({ x: 117, z: 40, width: 19, depth: 13, floors: 14, brickHex: '#8d4537', trimHex: '#d4cec4', rotY: -Math.PI / 2 + 0.04, aoTex }));
-  envGroup.add(buildHighRiseTower({ x: 112, z: -48, width: 19, depth: 13, floors: 15, brickHex: '#944a3b', trimHex: '#d2ccc2', rotY: -0.10, aoTex }));
+  // Distant St. Petersburg 137-series & panel apartment high-rises on the far-east horizon (X = +165..+185, z_three = -35..+35),
+  // leaving a wide open green park/meadow across the far bank directly east & southeast of Ледовый мост (X = 88..165)
+  envGroup.add(buildNeighbor137Block(172, -32, 28, 12, panelTex, glazedTileTex, aoTex, -Math.PI / 2));
+  envGroup.add(buildHighRiseTower({ x: 178, z: -10, width: 22, depth: 13, floors: 16, brickHex: '#c6bfb4', trimHex: '#8f4b3c', rotY: -Math.PI / 2 + 0.03, aoTex }));
+  envGroup.add(buildNeighbor137Block(170, 12, 30, 12, panelTex, glazedTileTex, aoTex, -Math.PI / 2 - 0.02));
+  envGroup.add(buildHighRiseTower({ x: 180, z: 34, width: 22, depth: 13, floors: 15, brickHex: '#a39c91', trimHex: '#d2ccc2', rotY: -Math.PI / 2 - 0.04, aoTex }));
+  envGroup.add(buildHighRiseTower({ x: 168, z: -54, width: 20, depth: 13, floors: 14, brickHex: '#944a3b', trimHex: '#d2ccc2', rotY: -0.10, aoTex }));
 
   // South Side (z_three > 0): Near Promenade, Iconic Ice Palace (Ледовый дворец), Prospekt Bolshevikov & Metro Pavilion, Southern Okkervil Park
   buildSouthSidewalkAndBoulevard(envGroup, aoTex, radialAOTex);
