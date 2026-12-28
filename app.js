@@ -321,14 +321,14 @@ function applyCameraPreset(mode) {
   } else if (mode === 'bridge') {
     camera.fov = 44;
     camera.updateProjectionMatrix();
-    camera.position.set(54.0, 15.0, 8.0);
-    controls.target.set(72.0, 1.8, -18.0);
+    camera.position.set(50.0, 18.0, 44.0);
+    controls.target.set(76.0, 1.5, 24.0);
     controls.update();
   } else if (mode === 'top') {
     camera.fov = 48;
     camera.updateProjectionMatrix();
-    camera.position.set(16.0, 92.0, -14.0);
-    controls.target.set(16.0, 0, -14.01);
+    camera.position.set(22.0, 115.0, 6.0);
+    controls.target.set(22.0, 0, 5.99);
     controls.update();
   }
 }
@@ -579,9 +579,9 @@ function createVirtualStick(elId, knobId) {
 const stickMove = createVirtualStick('stick-move', 'stick-move-knob');
 const stickLook = createVirtualStick('stick-look', 'stick-look-knob');
 
-// --- Ground Height Helper: Real Yandex Map Ледовый мост A=(66.0, 12.0) -> B=(82.0, 26.0) ---
-const BR_AX = 66.0, BR_AZ = 12.0;
-const BR_BX = 82.0, BR_BZ = 26.0;
+// --- Ground Height Helper: Exact Yandex Map Ледовый мост A=(66.0, -24.0) -> B=(88.0, -24.0) [z_three = +24.0] ---
+const BR_AX = 66.0, BR_AZ = -24.0;
+const BR_BX = 88.0, BR_BZ = -24.0;
 const BR_DX = BR_BX - BR_AX, BR_DZ = BR_BZ - BR_AZ;
 const BR_LEN2 = BR_DX * BR_DX + BR_DZ * BR_DZ;
 
@@ -789,13 +789,13 @@ function updateSceneAtTime(sec) {
     ag.elbowL.rotation.set(-0.20, 0, 0);
     ag.elbowR.rotation.set(-0.20, 0, 0);
 
-    // NON-TELEPORTING 2.02m White Panama (id = 140, sec = 337.0..343.0, 05:37-05:43)
+    // NON-TELEPORTING 2.02m White Panama (id = 140, sec = 337.0..343.0, 05:37-05:43) on Ледовый мост (z_three = +24)
     if (i === panamaId && sec >= 337.0 && sec <= 343.0) {
-      const parapetX = 64.2;
-      const parapetZ = 14.1;
+      const parapetX = 66.5;
+      const parapetZ = -21.0;
       const parapetY = 1.52;
-      const landX = 68.5;
-      const landZ = 14.8;
+      const landX = 70.5;
+      const landZ = -24.0;
       const jumpFaceYaw = Math.PI * 0.5 + Math.atan2(landZ - parapetZ, landX - parapetX);
 
       if (sec < 340.5) {
@@ -1027,27 +1027,27 @@ function updateSceneAtTime(sec) {
     ag.root.position.set(x, groundY, -z);
     ag.root.rotation.y = Math.PI * 0.5 - yaw;
 
-    if (speed > 2.2) {
-      const cyc = sec * 10.5 + ag.meta.phase;
+    if (speed > 2.4) {
+      const cyc = sec * 6.4 + ag.meta.phase;
       const s = Math.sin(cyc);
-      ag.hipsGroup.position.y = 0.84 + Math.abs(Math.cos(cyc)) * 0.05;
-      ag.legL.rotation.x = s * 0.72;
-      ag.legR.rotation.x = -s * 0.72;
-      ag.kneeL.rotation.x = Math.max(0.08, (s > 0 ? s * 0.95 : -s * 0.30) + 0.12);
-      ag.kneeR.rotation.x = Math.max(0.08, (s < 0 ? -s * 0.95 : s * 0.30) + 0.12);
-      ag.torsoGroup.rotation.x = 0.22;
-      ag.torsoGroup.rotation.y = -s * 0.20;
-      ag.armL.rotation.x = -s * 0.72;
-      ag.armR.rotation.x = s * 0.72;
+      ag.hipsGroup.position.y = 0.84 + Math.abs(Math.cos(cyc)) * 0.045;
+      ag.legL.rotation.x = s * 0.65;
+      ag.legR.rotation.x = -s * 0.65;
+      ag.kneeL.rotation.x = Math.max(0.08, (s > 0 ? s * 0.85 : -s * 0.25) + 0.10);
+      ag.kneeR.rotation.x = Math.max(0.08, (s < 0 ? -s * 0.85 : s * 0.25) + 0.10);
+      ag.torsoGroup.rotation.x = 0.18;
+      ag.torsoGroup.rotation.y = -s * 0.16;
+      ag.armL.rotation.x = -s * 0.62;
+      ag.armR.rotation.x = s * 0.62;
       ag.armL.rotation.z = 0.08;
       ag.armR.rotation.z = -0.08;
-      ag.elbowL.rotation.x = -0.65 - Math.max(0, -s) * 0.35;
-      ag.elbowR.rotation.x = -0.65 - Math.max(0, s) * 0.35;
+      ag.elbowL.rotation.x = -0.55 - Math.max(0, -s) * 0.30;
+      ag.elbowR.rotation.x = -0.55 - Math.max(0, s) * 0.30;
     } else if (speed > 0.30) {
-      const cyc = sec * (5.6 + speed * 1.45) + ag.meta.phase;
+      const cyc = sec * (3.1 + Math.min(1.6, speed * 0.78)) + ag.meta.phase;
       const s = Math.sin(cyc);
       const c = Math.cos(cyc);
-      const stride = Math.min(0.56, 0.20 + speed * 0.17);
+      const stride = Math.min(0.46, 0.16 + speed * 0.14);
       ag.hipsGroup.position.y = 0.855 + Math.abs(c) * 0.032;
       ag.hipsGroup.rotation.z = s * 0.055;
       ag.hipsGroup.rotation.y = s * 0.08;

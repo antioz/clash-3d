@@ -1604,7 +1604,7 @@ function buildBeveledCurbs(envGroup, aoTex) {
     addGroundAOStrip(envGroup, aoTex, (xMin + xMax) / 2, zPos, xMax - xMin, 0.85, 0, 0.62, 0.011);
   };
 
-  addLine(0.15, -56, 65);
+  addLine(0.15, -56, 60.5);
   addLine(-18.65, -56, 46);
   addLine(-24.5, -66, 38);
   addLine(-30.5, -66, 38);
@@ -2190,210 +2190,667 @@ function makeDetailedCar({ color, style = 'sedan', radialAOTex = null }) {
   return g;
 }
 
-function makeTourBus({ bodyColor = '#eceef0', stripeColor = '#2b547e', secondaryStripe = null, adConfig = null, radialAOTex = null } = {}) {
-  // Detailed 11.5m white tourist coach bus (length along X, +X = Front, width along Z)
+function makeCoachLiveryTexture({ livery = 'submariner', textureUrl = null } = {}) {
+  // Seamless 1024x256 full-body European tourist coach flank paint + luggage seams + marker lights
+  const W = 1024;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+
+  const isDark = livery === 'vdvizhe';
+
+  const drawLivery = (logoImg = null) => {
+    ctx.clearRect(0, 0, W, H);
+
+    // 1. Base automotive metallic coach paint gradient
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
+    if (isDark) {
+      baseGrad.addColorStop(0.0, '#16191f');
+      baseGrad.addColorStop(0.32, '#0c0d11');
+      baseGrad.addColorStop(0.76, '#090a0d');
+      baseGrad.addColorStop(1.0, '#181b21');
+    } else {
+      baseGrad.addColorStop(0.0, '#f4f6f9');
+      baseGrad.addColorStop(0.38, '#eceff3');
+      baseGrad.addColorStop(0.80, '#dfe4eb');
+      baseGrad.addColorStop(1.0, '#ced4dd');
+    }
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Sweeping Tourismo / Setra livery graphics
+    if (isDark) {
+      // Dynamic diagonal gold-yellow wrap stripes framing front & rear flanks
+      ctx.save();
+      const goldGrad = ctx.createLinearGradient(0, 0, W, H);
+      goldGrad.addColorStop(0.0, '#f2c632');
+      goldGrad.addColorStop(0.5, '#d9a41a');
+      goldGrad.addColorStop(1.0, '#f5ce45');
+
+      // Rear sweeping diagonal gold blades (left side of flank)
+      ctx.fillStyle = goldGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.14);
+      ctx.lineTo(W * 0.20, H * 0.04);
+      ctx.lineTo(W * 0.13, H * 0.84);
+      ctx.lineTo(0, H * 0.92);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(242, 198, 50, 0.32)';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.22, H * 0.04);
+      ctx.lineTo(W * 0.26, H * 0.04);
+      ctx.lineTo(W * 0.19, H * 0.84);
+      ctx.lineTo(W * 0.15, H * 0.84);
+      ctx.closePath();
+      ctx.fill();
+
+      // Front sweeping diagonal gold accent (right side of flank)
+      ctx.fillStyle = goldGrad;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.86, H * 0.10);
+      ctx.lineTo(W, H * 0.02);
+      ctx.lineTo(W, H * 0.42);
+      ctx.lineTo(W * 0.80, H * 0.88);
+      ctx.lineTo(W * 0.76, H * 0.88);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp gold beltline pinstripe across entire coach flank
+      ctx.fillStyle = '#e5b828';
+      ctx.fillRect(0, 6, W, 8);
+      ctx.fillStyle = '#b98b14';
+      ctx.fillRect(0, H - 24, W, 6);
+      ctx.restore();
+    } else {
+      // Sleek pearl-white coach with sweeping navy-blue & ice-silver Tourismo swoosh
+      ctx.save();
+      const navyGrad = ctx.createLinearGradient(0, 0, W, 0);
+      navyGrad.addColorStop(0.0, '#17375c');
+      navyGrad.addColorStop(0.5, '#255282');
+      navyGrad.addColorStop(1.0, '#183c66');
+
+      // Sweeping lower-rear to upper-front wave swoosh
+      ctx.fillStyle = navyGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.56);
+      ctx.bezierCurveTo(W * 0.18, H * 0.78, W * 0.42, H * 0.90, W * 0.68, H * 0.82);
+      ctx.bezierCurveTo(W * 0.84, H * 0.76, W * 0.94, H * 0.58, W, H * 0.42);
+      ctx.lineTo(W, H * 0.64);
+      ctx.bezierCurveTo(W * 0.90, H * 0.86, W * 0.70, H * 0.98, W * 0.36, H * 0.98);
+      ctx.lineTo(0, H * 0.94);
+      ctx.closePath();
+      ctx.fill();
+
+      // Secondary crisp sky-silver accent swoosh ribbon
+      ctx.fillStyle = '#6da0cc';
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.47);
+      ctx.bezierCurveTo(W * 0.16, H * 0.68, W * 0.40, H * 0.84, W * 0.72, H * 0.76);
+      ctx.bezierCurveTo(W * 0.86, H * 0.71, W * 0.95, H * 0.52, W, H * 0.34);
+      ctx.lineTo(W, H * 0.40);
+      ctx.bezierCurveTo(W * 0.94, H * 0.56, W * 0.85, H * 0.74, W * 0.70, H * 0.80);
+      ctx.bezierCurveTo(W * 0.40, H * 0.88, W * 0.17, H * 0.74, 0, H * 0.53);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle navy top beltline pin-stripe under panoramic glass
+      ctx.fillStyle = '#1e4672';
+      ctx.fillRect(0, 4, W, 9);
+      ctx.restore();
+    }
+
+    // 3. Seamless painted brand logo integrated directly into the coach body paint
+    if (logoImg) {
+      ctx.save();
+      if (isDark) {
+        // Crop inner 86% to trim outer grey corners and blend gold artwork seamlessly onto obsidian black
+        const sx = logoImg.width * 0.05;
+        const sy = logoImg.height * 0.06;
+        const sw = logoImg.width * 0.90;
+        const sh = logoImg.height * 0.88;
+        const destH = H * 0.74;
+        const destW = Math.min(W * 0.50, destH * (sw / sh));
+        const dx = (W - destW) / 2;
+        const dy = (H - destH) / 2 - 4;
+        ctx.globalCompositeOperation = 'lighten';
+        ctx.drawImage(logoImg, sx, sy, sw, sh, dx, dy, destW, destH);
+      } else {
+        // Crop the middle vertical band containing the helmet + SUBMARINER lettering;
+        // 'multiply' makes the white background 100% invisible on pearl-white paint!
+        const sx = logoImg.width * 0.03;
+        const sy = logoImg.height * 0.35;
+        const sw = logoImg.width * 0.94;
+        const sh = logoImg.height * 0.30;
+        const destW = W * 0.52;
+        const destH = Math.min(H * 0.56, destW * (sh / sw));
+        const dx = (W - destW) / 2 - 12;
+        const dy = H * 0.16;
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.drawImage(logoImg, sx, sy, sw, sh, dx, dy, destW, destH);
+      }
+      ctx.restore();
+    } else {
+      // Crisp immediate vector fallback while PNG finishes loading
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (isDark) {
+        ctx.fillStyle = '#f0c430';
+        ctx.font = 'bold 74px sans-serif';
+        ctx.fillText('В ДВИЖЕ', W * 0.5, H * 0.48);
+      } else {
+        ctx.fillStyle = '#182433';
+        ctx.font = 'bold 64px sans-serif';
+        ctx.fillText('SUBMARINER', W * 0.5, H * 0.42);
+      }
+      ctx.restore();
+    }
+
+    // 4. Realistic vertical luggage-compartment door seams, rub-rail & recessed latch handles
+    ctx.save();
+    const seamDark = isDark ? 'rgba(0, 0, 0, 0.72)' : 'rgba(26, 34, 44, 0.36)';
+    const seamHi = isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(255, 255, 255, 0.55)';
+
+    // Horizontal luggage bay top crease line
+    ctx.fillStyle = seamDark;
+    ctx.fillRect(W * 0.24, H * 0.28, W * 0.52, 2);
+    ctx.fillStyle = seamHi;
+    ctx.fillRect(W * 0.24, H * 0.28 + 2, W * 0.52, 1.5);
+
+    // Vertical luggage-bay door seams (between rear and front wheel arches)
+    const baySeams = [0.24, 0.37, 0.50, 0.63, 0.76];
+    for (const u of baySeams) {
+      const sx = Math.round(u * W);
+      ctx.fillStyle = seamDark;
+      ctx.fillRect(sx, H * 0.28, 2.5, H * 0.68);
+      ctx.fillStyle = seamHi;
+      ctx.fillRect(sx + 2.5, H * 0.28, 1.5, H * 0.68);
+    }
+
+    // Recessed dark latch handles centered near bottom of each luggage bay
+    for (let i = 0; i < baySeams.length - 1; i++) {
+      const mx = ((baySeams[i] + baySeams[i + 1]) / 2) * W;
+      ctx.fillStyle = isDark ? '#2a2e36' : '#2c333b';
+      ctx.fillRect(mx - 12, H * 0.80, 24, 9);
+      ctx.fillStyle = isDark ? '#060708' : '#14181d';
+      ctx.fillRect(mx - 9, H * 0.815, 18, 5);
+    }
+
+    // Glowing amber LED side marker lights along lower skirt
+    const markerUs = [0.06, 0.31, 0.50, 0.69, 0.93];
+    for (const u of markerUs) {
+      const mx = u * W;
+      const my = H * 0.90;
+      ctx.fillStyle = '#22262b';
+      ctx.fillRect(mx - 11, my - 5, 22, 10);
+      ctx.fillStyle = '#ff9d1c';
+      ctx.fillRect(mx - 8, my - 3, 16, 6);
+      ctx.fillStyle = '#ffe08a';
+      ctx.fillRect(mx - 4, my - 1.5, 8, 3);
+    }
+    ctx.restore();
+
+    tex.needsUpdate = true;
+  };
+
+  drawLivery(null);
+
+  if (textureUrl && typeof Image !== 'undefined') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => drawLivery(img);
+    img.src = textureUrl;
+  }
+
+  return tex;
+}
+
+function makeTourBus({
+  livery = 'submariner',
+  bodyColor = null,
+  textureUrl = null,
+  radialAOTex = null,
+} = {}) {
+  // Sculpted 11.5m European Tourist Coach (Mercedes Tourismo / Setra style)
+  // Length along X (+X = Front, -X = Rear), width along Z (W = 2.52m), height H = 3.42m
   const g = new THREE.Group();
   const L = 11.5;
   const W = 2.52;
-  const H = 3.35;
+  const H = 3.40;
+  const halfL = L / 2; // 5.75
+  const halfW = W / 2; // 1.26
+  const isDark = livery === 'vdvizhe';
 
+  const paintHex = bodyColor ?? (isDark ? '#111318' : '#eceff3');
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: bodyColor,
-    roughness: 0.28,
-    metalness: 0.16,
-    envMapIntensity: 1.15,
+    color: paintHex,
+    roughness: isDark ? 0.22 : 0.24,
+    metalness: isDark ? 0.26 : 0.18,
+    envMapIntensity: 1.35,
   });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: stripeColor, roughness: 0.36, metalness: 0.22 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.72, metalness: 0.18 });
-  // Low-roughness deep blue-slate panoramic coach glass reflecting the golden-hour PMREM sky
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: '#1f2328',
+    roughness: 0.68,
+    metalness: 0.22,
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: '#cfd6de',
+    roughness: 0.18,
+    metalness: 0.85,
+    envMapIntensity: 1.6,
+  });
+  // Deep blue-slate panoramic coach glass reflecting the bright daylight sky
   const glassMat = new THREE.MeshStandardMaterial({
-    color: '#28394c',
-    roughness: 0.07,
-    metalness: 0.36,
-    envMapIntensity: 2.4,
+    color: '#1b2b3b',
+    roughness: 0.06,
+    metalness: 0.38,
+    envMapIntensity: 2.3,
   });
-  const tireMat = new THREE.MeshStandardMaterial({ color: '#181a1e', roughness: 0.9 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: '#17191d', roughness: 0.90 });
   const rimMat = new THREE.MeshStandardMaterial({
-    color: '#c0c7ce',
-    roughness: 0.28,
-    metalness: 0.68,
-    envMapIntensity: 1.3,
+    color: '#c8cfd6',
+    roughness: 0.22,
+    metalness: 0.78,
+    envMapIntensity: 1.5,
   });
+  const wheelWellMat = new THREE.MeshStandardMaterial({ color: '#0d0f12', roughness: 0.96 });
   const headlightMat = new THREE.MeshStandardMaterial({
-    color: '#f3f7fc',
-    emissive: '#383d42',
-    roughness: 0.14,
-    metalness: 0.35,
+    color: '#f5f9ff',
+    emissive: '#6e7b88',
+    emissiveIntensity: 0.55,
+    roughness: 0.10,
+    metalness: 0.30,
+  });
+  const drlMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    emissive: '#d8ecff',
+    emissiveIntensity: 0.85,
+    roughness: 0.12,
   });
   const tailMat = new THREE.MeshStandardMaterial({
-    color: '#c21e1e',
-    emissive: '#420707',
-    roughness: 0.2,
-    metalness: 0.28,
+    color: '#cc1f1f',
+    emissive: '#580a0a',
+    emissiveIntensity: 0.55,
+    roughness: 0.18,
+    metalness: 0.25,
+  });
+  const amberMat = new THREE.MeshStandardMaterial({
+    color: '#e88b18',
+    emissive: '#6e3b05',
+    emissiveIntensity: 0.45,
+    roughness: 0.22,
   });
 
+  // Ground contact ambient occlusion shadow
   if (radialAOTex) {
     const ao = new THREE.Mesh(
-      new THREE.PlaneGeometry(L + 1.6, W + 1.3),
-      new THREE.MeshBasicMaterial({ map: radialAOTex, transparent: true, opacity: 0.82, depthWrite: false })
+      new THREE.PlaneGeometry(L + 1.8, W + 1.4),
+      new THREE.MeshBasicMaterial({ map: radialAOTex, transparent: true, opacity: 0.84, depthWrite: false })
     );
     ao.rotation.x = -Math.PI / 2;
     ao.position.y = 0.018;
     g.add(ao);
   }
 
-  const skirt = new THREE.Mesh(new THREE.BoxGeometry(L - 0.15, 0.42, W - 0.06), trimMat);
-  skirt.position.y = 0.54;
-  skirt.castShadow = true;
-  g.add(skirt);
+  // 1. SCULPTED COACH BODY SHELL (ExtrudeGeometry side profile with wheel-arch cutouts,
+  //    aerodynamic sloped front nose, beveled roofline & chamfered rear transom)
+  const rearWheelX = -3.35;
+  const frontWheelX = 3.55;
+  const archR = 0.62;
+  const archCY = 0.48;
+  const sillY = 0.42;
 
-  const mainBody = new THREE.Mesh(new THREE.BoxGeometry(L, H - 0.65, W), bodyMat);
-  mainBody.position.y = 0.65 + (H - 0.65) / 2;
-  mainBody.castShadow = true;
-  mainBody.receiveShadow = true;
-  g.add(mainBody);
+  const profile = new THREE.Shape();
+  profile.moveTo(-halfL + 0.06, sillY + 0.06);
+  // Rear lower skirt up to rear wheel arch
+  profile.lineTo(rearWheelX - archR, sillY);
+  profile.absarc(rearWheelX, archCY, archR, Math.PI, 0, true);
+  // Mid luggage-bay sill between rear and front axles
+  profile.lineTo(frontWheelX - archR, sillY);
+  profile.absarc(frontWheelX, archCY, archR, Math.PI, 0, true);
+  // Front overhang & rounded aerodynamic nose bumper
+  profile.lineTo(halfL - 0.18, sillY + 0.02);
+  profile.quadraticCurveTo(halfL + 0.04, sillY + 0.06, halfL + 0.04, 0.72);
+  profile.lineTo(halfL + 0.02, 1.24);
+  // Sloped panoramic windshield & curved upper brow
+  profile.quadraticCurveTo(halfL - 0.06, 2.08, halfL - 0.34, 2.94);
+  profile.quadraticCurveTo(halfL - 0.46, H - 0.02, halfL - 0.92, H);
+  // Subtle crowned roofline back to rear chamfer
+  profile.lineTo(-halfL + 0.42, H);
+  profile.quadraticCurveTo(-halfL + 0.06, H - 0.02, -halfL + 0.02, H - 0.36);
+  // Slightly tapered rear engine transom
+  profile.lineTo(-halfL, 0.85);
+  profile.quadraticCurveTo(-halfL, sillY + 0.06, -halfL + 0.06, sillY + 0.06);
 
-  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(L - 0.35, 0.14, W - 0.18), bodyMat);
-  roofCap.position.y = H + 0.05;
-  roofCap.castShadow = true;
-  g.add(roofCap);
+  const extrudeDepth = W - 0.16; // 2.36m + 2 * 0.08 bevel = 2.52m exact coach width
+  const bodyGeo = new THREE.ExtrudeGeometry(profile, {
+    depth: extrudeDepth,
+    bevelEnabled: true,
+    bevelThickness: 0.08,
+    bevelSize: 0.065,
+    bevelSegments: 4,
+    curveSegments: 16,
+  });
+  bodyGeo.translate(0, 0, -extrudeDepth / 2);
+  bodyGeo.computeVertexNormals();
 
-  const acPod = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 1.55), bodyMat);
-  acPod.position.set(0.4, H + 0.22, 0);
-  acPod.castShadow = true;
-  g.add(acPod);
+  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  g.add(bodyMesh);
 
-  const secStripeMat = secondaryStripe
-    ? new THREE.MeshStandardMaterial({ color: secondaryStripe, roughness: 0.36, metalness: 0.25 })
-    : null;
+  // Dark underbody chassis & recessed wheel-well liners behind the wheel cutouts
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(L - 0.4, 0.24, W - 0.36), wheelWellMat);
+  chassis.position.set(0, 0.46, 0);
+  g.add(chassis);
+
+  const wellGeo = new THREE.CylinderGeometry(archR - 0.02, archR - 0.02, W - 0.18, 18, 1, false, -Math.PI / 2, Math.PI);
+  for (const wx of [rearWheelX, frontWheelX]) {
+    const well = new THREE.Mesh(wellGeo, wheelWellMat);
+    well.rotation.x = -Math.PI / 2;
+    well.position.set(wx, archCY, 0);
+    g.add(well);
+  }
+
+  // 2. SEAMLESS FULL-BODY LIVERY PAINT FLANKS (flush with sculpted side skin, wheel-arch cutouts!)
+  //    NO protruding rectangle sticker board — painted directly onto the full coach flank!
+  const liveryTex = makeCoachLiveryTexture({ livery, textureUrl });
+  const liveryMat = new THREE.MeshStandardMaterial({
+    map: liveryTex,
+    roughness: isDark ? 0.22 : 0.25,
+    metalness: isDark ? 0.24 : 0.16,
+    envMapIntensity: 1.3,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+
+  const flankXMin = -halfL + 0.12;
+  const flankXMax = halfL - 0.24;
+  const flankYMin = sillY + 0.03;
+  const flankYMax = 1.86;
+
+  const flankShape = new THREE.Shape();
+  flankShape.moveTo(flankXMin, flankYMin);
+  flankShape.lineTo(rearWheelX - archR - 0.02, flankYMin);
+  flankShape.absarc(rearWheelX, archCY, archR + 0.02, Math.PI, 0, true);
+  flankShape.lineTo(frontWheelX - archR - 0.02, flankYMin);
+  flankShape.absarc(frontWheelX, archCY, archR + 0.02, Math.PI, 0, true);
+  flankShape.lineTo(flankXMax, flankYMin);
+  flankShape.lineTo(flankXMax, flankYMax);
+  flankShape.lineTo(flankXMin, flankYMax);
+  flankShape.closePath();
+
+  const makeFlankMesh = (sideZ) => {
+    const geo = new THREE.ShapeGeometry(flankShape, 16);
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      // Both +Z and -Z sides read cleanly left-to-right from the outside!
+      const u = sideZ > 0
+        ? (px - flankXMin) / (flankXMax - flankXMin)
+        : (flankXMax - px) / (flankXMax - flankXMin);
+      const v = (py - flankYMin) / (flankYMax - flankYMin);
+      uv.setXY(i, u, v);
+    }
+    uv.needsUpdate = true;
+
+    const mesh = new THREE.Mesh(geo, liveryMat);
+    if (sideZ < 0) {
+      // Flip triangle winding so normal faces -Z cleanly while keeping exact world X coordinates
+      const idx = geo.index;
+      for (let i = 0; i < idx.count; i += 3) {
+        const b = idx.getX(i + 1);
+        const c = idx.getX(i + 2);
+        idx.setX(i + 1, c);
+        idx.setX(i + 2, b);
+      }
+      idx.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+    mesh.position.z = sideZ * (halfW + 0.004);
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+
+  g.add(makeFlankMesh(1));
+  g.add(makeFlankMesh(-1));
+
+  // 3. RECESSED PANORAMIC SIDE WINDOW BAND + ANGLED FRONT PASSENGER DOOR GLASS + SLIM PILLARS
+  const winShape = new THREE.Shape();
+  winShape.moveTo(-halfL + 0.28, 1.90);
+  winShape.lineTo(halfL - 0.42, 1.90);
+  winShape.quadraticCurveTo(halfL - 0.30, 2.48, halfL - 0.56, 3.04);
+  winShape.lineTo(-halfL + 0.34, 3.04);
+  winShape.closePath();
+
+  const winFrameMat = new THREE.MeshStandardMaterial({ color: '#14171c', roughness: 0.55, metalness: 0.25 });
 
   for (const sz of [-1, 1]) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(L - 0.3, 0.2, 0.03), stripeMat);
-    stripe.position.set(0, 1.52, sz * (W / 2 + 0.01));
-    g.add(stripe);
-
-    if (secStripeMat) {
-      const stripe2 = new THREE.Mesh(new THREE.BoxGeometry(L - 0.6, 0.08, 0.032), secStripeMat);
-      stripe2.position.set(0, 1.36, sz * (W / 2 + 0.012));
-      g.add(stripe2);
+    // Dark window surround backing
+    const winGeo = new THREE.ShapeGeometry(winShape, 12);
+    if (sz < 0) {
+      const idx = winGeo.index;
+      for (let i = 0; i < idx.count; i += 3) {
+        const b = idx.getX(i + 1);
+        const c = idx.getX(i + 2);
+        idx.setX(i + 1, c);
+        idx.setX(i + 2, b);
+      }
+      idx.needsUpdate = true;
+      winGeo.computeVertexNormals();
     }
+    const winBand = new THREE.Mesh(winGeo, glassMat);
+    winBand.position.z = sz * (halfW + 0.008);
+    g.add(winBand);
 
-    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(L - 0.85, 1.15, 0.04), glassMat);
-    sideGlass.position.set(-0.15, 2.34, sz * (W / 2 + 0.01));
-    g.add(sideGlass);
-
-    for (let px = -4.6; px <= 4.4; px += 1.5) {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.18, 0.055), trimMat);
-      pil.position.set(px, 2.34, sz * (W / 2 + 0.015));
+    // Slim glossy dark vertical window pillars
+    for (const px of [-4.15, -2.55, -0.95, 0.65, 2.25, 3.85]) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.065, 1.15, 0.025), winFrameMat);
+      pil.position.set(px, 2.47, sz * (halfW + 0.014));
       g.add(pil);
     }
 
-    for (let lx = -2.4; lx <= 2.4; lx += 1.6) {
-      const hatchSeam = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.62, 0.025), trimMat);
-      hatchSeam.position.set(lx, 1.05, sz * (W / 2 + 0.006));
-      g.add(hatchSeam);
-      const hatchPanel = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.56, 0.032), bodyMat);
-      hatchPanel.position.set(lx, 1.05, sz * (W / 2 + 0.008));
-      g.add(hatchPanel);
-    }
+    // Top & bottom black rubber window trim strips
+    const topTrim = new THREE.Mesh(new THREE.BoxGeometry(L - 0.92, 0.045, 0.026), winFrameMat);
+    topTrim.position.set(-0.14, 3.05, sz * (halfW + 0.012));
+    g.add(topTrim);
+    const botTrim = new THREE.Mesh(new THREE.BoxGeometry(L - 0.72, 0.045, 0.026), winFrameMat);
+    botTrim.position.set(-0.06, 1.89, sz * (halfW + 0.012));
+    g.add(botTrim);
   }
 
-  // Optional branded side advertisement panels (left & right sides, clean left-to-right orientation on both)
-  if (adConfig && adConfig.textureUrl) {
-    const adW = adConfig.width ?? 7.4;
-    const adH = adConfig.height ?? 1.15;
-    const adY = adConfig.y ?? 1.28;
-    const adZ = adConfig.z ?? 1.31;
-    const bgColor = adConfig.bgColor ?? '#ffffff';
+  // Iconic angled front passenger entry door glass (curb side +Z, ahead of front wheel)
+  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.38, 0.028), glassMat);
+  doorGlass.position.set(4.62, 1.38, halfW + 0.010);
+  g.add(doorGlass);
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.44, 0.020), winFrameMat);
+  doorFrame.position.set(4.62, 1.38, halfW + 0.006);
+  g.add(doorFrame);
 
-    const loader = new THREE.TextureLoader();
-    const tex = loader.load(adConfig.textureUrl);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    if (adConfig.repeat) tex.repeat.set(adConfig.repeat[0], adConfig.repeat[1]);
-    if (adConfig.offset) tex.offset.set(adConfig.offset[0], adConfig.offset[1]);
-
-    const bgMat = new THREE.MeshStandardMaterial({
-      color: bgColor,
-      roughness: 0.42,
-      metalness: 0.05,
-    });
-    const logoMat = new THREE.MeshStandardMaterial({
-      map: tex,
-      transparent: Boolean(adConfig.transparent),
-      roughness: 0.36,
-      metalness: 0.04,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    });
-
-    const logoW = adConfig.logoWidth ?? adW;
-    const logoH = adConfig.logoHeight ?? adH;
-    const bgGeo = new THREE.BoxGeometry(adW, adH, 0.024);
-    const logoGeo = new THREE.PlaneGeometry(logoW, logoH);
-
-    for (const sz of [-1, 1]) {
-      const bgPanel = new THREE.Mesh(bgGeo, bgMat);
-      bgPanel.position.set(0, adY, sz * (adZ - 0.014));
-      g.add(bgPanel);
-
-      const logoPlane = new THREE.Mesh(logoGeo, logoMat);
-      logoPlane.position.set(0, adY, sz * adZ);
-      // +Z plane faces +Z (left=-X, right=+X -> L-to-R); -Z plane rotated PI faces -Z (left=+X, right=-X -> L-to-R)
-      logoPlane.rotation.y = sz > 0 ? 0 : Math.PI;
-      g.add(logoPlane);
-    }
-  }
-
-  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.52, W - 0.22), glassMat);
-  frontGlass.position.set(L / 2 + 0.01, 2.24, 0);
+  // 4. SLOPED PANORAMIC FRONT WINDSHIELD + WIPERS + SCULPTED FRONT FASCIA
+  const wsPitch = 0.195; // Matches sloped front nose contour
+  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.72, W - 0.24), glassMat);
+  frontGlass.position.set(halfL - 0.14, 2.18, 0);
+  frontGlass.rotation.z = wsPitch;
   g.add(frontGlass);
 
-  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, W - 0.32), glassMat);
-  rearGlass.position.set(-L / 2 - 0.01, 2.46, 0);
-  g.add(rearGlass);
+  // Dark upper destination display header behind top of windshield
+  const destBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.20, W - 0.42), winFrameMat);
+  destBar.position.set(halfL - 0.26, 2.86, 0);
+  destBar.rotation.z = wsPitch;
+  g.add(destBar);
 
-  const fBumper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.38, W + 0.04), trimMat);
-  fBumper.position.set(L / 2 + 0.02, 0.56, 0);
+  // Twin pantograph windshield wipers parked at base of windshield
+  for (const wz of [-0.52, 0.48]) {
+    const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 0.88), trimMat);
+    wiper.position.set(halfL + 0.03, 1.36, wz);
+    wiper.rotation.x = 0.08;
+    g.add(wiper);
+  }
+
+  // Sculpted front bumper, dark lower air-intake grille & chrome coach emblem bar
+  const fBumper = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.34, W + 0.02), isDark ? trimMat : bodyMat);
+  fBumper.position.set(halfL + 0.01, 0.62, 0);
   g.add(fBumper);
 
-  const rBumper = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, W + 0.04), trimMat);
-  rBumper.position.set(-L / 2 - 0.02, 0.56, 0);
+  const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 1.24), trimMat);
+  frontGrille.position.set(halfL + 0.06, 0.94, 0);
+  g.add(frontGrille);
+
+  const chromeBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 1.48), chromeMat);
+  chromeBar.position.set(halfL + 0.07, 1.12, 0);
+  g.add(chromeBar);
+
+  // Sculpted twin headlight + LED DRL + lower foglight clusters
+  for (const sz of [-1, 1]) {
+    const hlHousing = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.48), winFrameMat);
+    hlHousing.position.set(halfL + 0.04, 0.94, sz * 0.92);
+    g.add(hlHousing);
+
+    const hlLens = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.38), headlightMat);
+    hlLens.position.set(halfL + 0.05, 0.96, sz * 0.92);
+    g.add(hlLens);
+
+    const drl = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.035, 0.40), drlMat);
+    drl.position.set(halfL + 0.055, 0.85, sz * 0.92);
+    g.add(drl);
+
+    const fog = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10), headlightMat);
+    fog.rotation.z = Math.PI / 2;
+    fog.position.set(halfL + 0.07, 0.60, sz * 0.88);
+    g.add(fog);
+  }
+
+  // 5. TWIN HANGING CURVED-ARM AERODYNAMIC COACH MIRRORS
+  for (const sz of [-1, 1]) {
+    const mirrorCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(halfL - 0.36, 2.74, sz * (halfW - 0.02)),
+      new THREE.Vector3(halfL + 0.16, 2.78, sz * (halfW + 0.18)),
+      new THREE.Vector3(halfL + 0.38, 2.52, sz * (halfW + 0.22)),
+      new THREE.Vector3(halfL + 0.40, 2.26, sz * (halfW + 0.20)),
+    ]);
+    const arm = new THREE.Mesh(new THREE.TubeGeometry(mirrorCurve, 12, 0.024, 6, false), trimMat);
+    arm.castShadow = true;
+    g.add(arm);
+
+    const mirHead = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.17), isDark ? trimMat : bodyMat);
+    mirHead.position.set(halfL + 0.40, 2.12, sz * (halfW + 0.20));
+    mirHead.castShadow = true;
+    g.add(mirHead);
+
+    const mirGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.34), glassMat);
+    mirGlass.rotation.y = -Math.PI / 2;
+    mirGlass.position.set(halfL + 0.325, 2.12, sz * (halfW + 0.20));
+    g.add(mirGlass);
+  }
+
+  // 6. REAR FASCIA: Tinted upper window, engine louver grille & sculpted red/amber taillights
+  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.88, W - 0.36), glassMat);
+  rearGlass.position.set(-halfL - 0.01, 2.54, 0);
+  g.add(rearGlass);
+
+  // Rear engine louver grille
+  const louverBack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 1.38), winFrameMat);
+  louverBack.position.set(-halfL - 0.01, 1.18, 0);
+  g.add(louverBack);
+  for (let ly = 0.94; ly <= 1.42; ly += 0.09) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.03, 1.30), trimMat);
+    slat.position.set(-halfL - 0.02, ly, 0);
+    g.add(slat);
+  }
+
+  const rBumper = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, W + 0.02), trimMat);
+  rBumper.position.set(-halfL - 0.02, 0.58, 0);
   g.add(rBumper);
 
-  for (const sz of [-0.92, 0.92]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.42), headlightMat);
-    hl.position.set(L / 2 + 0.02, 0.98, sz);
-    g.add(hl);
-
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.26), tailMat);
-    tl.position.set(-L / 2 - 0.02, 1.15, sz * 1.06);
-    g.add(tl);
-  }
-
   for (const sz of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.05, 0.05), trimMat);
-    arm.position.set(L / 2 + 0.16, 2.25, sz * (W / 2 + 0.12));
-    g.add(arm);
-    const mir = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.36, 0.16), trimMat);
-    mir.position.set(L / 2 + 0.32, 2.08, sz * (W / 2 + 0.16));
-    g.add(mir);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.44, 0.24), tailMat);
+    tl.position.set(-halfL - 0.02, 1.24, sz * 1.02);
+    g.add(tl);
+
+    const turn = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.14, 0.22), amberMat);
+    turn.position.set(-halfL - 0.025, 1.54, sz * 1.02);
+    g.add(turn);
   }
 
-  const tireGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.30, 18);
-  const rimGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.32, 12);
-  for (const wx of [-3.35, 3.55]) {
-    for (const wz of [-W / 2 + 0.08, W / 2 - 0.08]) {
-      const tire = new THREE.Mesh(tireGeo, tireMat);
-      tire.rotation.x = Math.PI / 2;
-      tire.position.set(wx, 0.48, wz);
-      tire.castShadow = true;
-      g.add(tire);
+  // 7. STREAMLINED AERODYNAMIC ROOFTOP AC POD (sloped front/rear fairing + intake vents)
+  const acShape = new THREE.Shape();
+  acShape.moveTo(-2.1, 0);
+  acShape.lineTo(2.1, 0);
+  acShape.quadraticCurveTo(1.85, 0.26, 1.35, 0.28);
+  acShape.lineTo(-1.45, 0.28);
+  acShape.quadraticCurveTo(-1.90, 0.26, -2.1, 0);
+  const acGeo = new THREE.ExtrudeGeometry(acShape, {
+    depth: 1.52,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.05,
+    bevelSegments: 3,
+  });
+  acGeo.translate(0, 0, -0.76);
+  const acPod = new THREE.Mesh(acGeo, bodyMat);
+  acPod.position.set(0.25, H + 0.03, 0);
+  acPod.castShadow = true;
+  g.add(acPod);
 
-      const rim = new THREE.Mesh(rimGeo, rimMat);
+  for (const vx of [-0.65, 0.65]) {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.03, 1.05), trimMat);
+    vent.position.set(0.25 + vx, H + 0.34, 0);
+    g.add(vent);
+  }
+
+  // 8. DEEP 3D COACH TIRES + RECESSED METALLIC 6-LUG RIMS & HUBS
+  const tireCylGeo = new THREE.CylinderGeometry(0.49, 0.49, 0.30, 22);
+  const sidewallGeo = new THREE.TorusGeometry(0.39, 0.10, 8, 22);
+  const rimDishGeo = new THREE.CylinderGeometry(0.29, 0.27, 0.08, 18);
+  const hubGeo = new THREE.CylinderGeometry(0.10, 0.11, 0.12, 12);
+  const lugGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.05, 6);
+
+  for (const wx of [rearWheelX, frontWheelX]) {
+    for (const sz of [-1, 1]) {
+      const wg = new THREE.Group();
+      wg.position.set(wx, archCY, sz * (halfW - 0.14));
+
+      const tire = new THREE.Mesh(tireCylGeo, tireMat);
+      tire.rotation.x = Math.PI / 2;
+      tire.castShadow = true;
+      wg.add(tire);
+
+      const sidewall = new THREE.Mesh(sidewallGeo, tireMat);
+      sidewall.position.z = sz * 0.10;
+      wg.add(sidewall);
+
+      const rim = new THREE.Mesh(rimDishGeo, rimMat);
       rim.rotation.x = Math.PI / 2;
-      rim.position.set(wx, 0.48, wz);
-      g.add(rim);
+      rim.position.z = sz * 0.11;
+      wg.add(rim);
+
+      const hub = new THREE.Mesh(hubGeo, chromeMat);
+      hub.rotation.x = Math.PI / 2;
+      hub.position.z = sz * 0.12;
+      wg.add(hub);
+
+      // 6-lug coach wheel bolts
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2;
+        const lug = new THREE.Mesh(lugGeo, trimMat);
+        lug.rotation.x = Math.PI / 2;
+        lug.position.set(Math.cos(ang) * 0.175, Math.sin(ang) * 0.175, sz * 0.145);
+        wg.add(lug);
+      }
+
+      g.add(wg);
     }
   }
 
@@ -2404,54 +2861,13 @@ function makeTourBus({ bodyColor = '#eceef0', stripeColor = '#2b547e', secondary
 // ZONE 1 (FAR LEFT) & ZONE 3 (OKKERVIL RIVER, BRIDGE, HANGAR, PARK & TOWERS)
 // ============================================================================
 
-const RIVER_KNOTS = [
-  [-74.0, 34.0],
-  [-56.0, 44.0],
-  [-38.0, 55.0],
-  [-19.0, 74.0],
-  [2.0, 92.0],
-  [28.0, 99.0],
-  [55.0, 104.0],
-  [95.0, 108.0],
-];
+// Straight North-South Okkervil River centerline (Real Yandex Map geometry):
+// Centered at X = +77.0 (14m wide water: X ∈ [+70.0, +84.0]), z_three ∈ [-95, +95],
+// running strictly perpendicular to the parking lot & Klochkov per. / Ledovy bridge
+const OKKERVIL_CENTER_X = 77.0;
 
-function riverCenterX(z) {
-  // Okkervil River centerline (Yandex Map geometry):
-  // Flows NW-to-SE: (55, -38) -> directly under midpoint of Ледовый мост (74.0, -19.0)
-  // -> (92, +2) -> (104, +55), completely clear of parking lot & Ледовый дворец
-  const n = RIVER_KNOTS.length;
-  if (z <= RIVER_KNOTS[0][0]) {
-    const dz = RIVER_KNOTS[1][0] - RIVER_KNOTS[0][0];
-    const slope = (RIVER_KNOTS[1][1] - RIVER_KNOTS[0][1]) / dz;
-    return RIVER_KNOTS[0][1] + (z - RIVER_KNOTS[0][0]) * slope;
-  }
-  if (z >= RIVER_KNOTS[n - 1][0]) {
-    const dz = RIVER_KNOTS[n - 1][0] - RIVER_KNOTS[n - 2][0];
-    const slope = (RIVER_KNOTS[n - 1][1] - RIVER_KNOTS[n - 2][1]) / dz;
-    return RIVER_KNOTS[n - 1][1] + (z - RIVER_KNOTS[n - 1][0]) * slope;
-  }
-
-  let i = 0;
-  while (i < n - 2 && z > RIVER_KNOTS[i + 1][0]) i++;
-
-  const z0 = RIVER_KNOTS[i][0];
-  const x0 = RIVER_KNOTS[i][1];
-  const z1 = RIVER_KNOTS[i + 1][0];
-  const x1 = RIVER_KNOTS[i + 1][1];
-  const h = z1 - z0;
-  const t = (z - z0) / h;
-
-  const slopeAt = (idx) => {
-    if (idx === 0) return (RIVER_KNOTS[1][1] - RIVER_KNOTS[0][1]) / (RIVER_KNOTS[1][0] - RIVER_KNOTS[0][0]);
-    if (idx === n - 1) return (RIVER_KNOTS[n - 1][1] - RIVER_KNOTS[n - 2][1]) / (RIVER_KNOTS[n - 1][0] - RIVER_KNOTS[n - 2][0]);
-    return (RIVER_KNOTS[idx + 1][1] - RIVER_KNOTS[idx - 1][1]) / (RIVER_KNOTS[idx + 1][0] - RIVER_KNOTS[idx - 1][0]);
-  };
-
-  const m0 = slopeAt(i) * h;
-  const m1 = slopeAt(i + 1) * h;
-  const t2 = t * t;
-  const t3 = t2 * t;
-  return (2 * t3 - 3 * t2 + 1) * x0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * x1 + (t3 - t2) * m1;
+function riverCenterX(_z) {
+  return OKKERVIL_CENTER_X;
 }
 
 function makeCorrugatedMetalTextures(baseHex = '#27598a', repeatX = 12, repeatY = 1, seed = 1401) {
@@ -2873,7 +3289,7 @@ function buildSportsHangar(aoTex) {
 }
 
 function buildTireRing(x, z, radialAOTex) {
-  // Distinctive ring of black rubber tires on the far-right embankment corner (X = +62.5, z_three = -5.5)
+  // Distinctive ring of black rubber tires along наб. РЕКИ ОККЕРВИЛЬ at (X = +62.5, z_three = +14.0)
   const g = new THREE.Group();
   const tireMat = new THREE.MeshStandardMaterial({ color: '#1b1e22', roughness: 0.92, metalness: 0.04 });
   const innerMat = new THREE.MeshStandardMaterial({ color: '#3b3e38', roughness: 0.96 });
@@ -2918,82 +3334,28 @@ function buildTireRing(x, z, radialAOTex) {
 }
 
 function buildOkkervilRiver(envGroup, radialAOTex) {
-  // Reflective blue-green Okkervil River channel (y = -0.35) flowing NW-to-SE:
-  // (55, -38) -> directly under Ледовый мост midpoint (74.0, -19.0) -> (92, +2) -> (104, +55)
-  const zStart = 92;
-  const zEnd = -74;
-  const segsZ = 160;
-  const halfW = 4.15;
-
-  const leftBank = [];
-  const rightBank = [];
-  for (let i = 0; i <= segsZ; i++) {
-    const t = i / segsZ;
-    const z = zStart + (zEnd - zStart) * t;
-    const cx = riverCenterX(z);
-    // Tangent along flow direction (decreasing z)
-    const eps = 0.25;
-    const dx = riverCenterX(z - eps) - riverCenterX(z + eps);
-    const dz = -2 * eps;
-    const len = Math.hypot(dx, dz) || 1;
-    // Perpendicular unit normal in XZ pointing east/right of flow
-    const nx = -dz / len;
-    const nz = dx / len;
-    leftBank.push([cx - nx * halfW, z - nz * halfW]);
-    rightBank.push([cx + nx * halfW, z + nz * halfW]);
-  }
-
-  // Two gentle Laplacian smoothing passes on bank edges to guarantee zero inner-bank self-intersection
-  const smoothBank = (pts) => {
-    for (let pass = 0; pass < 3; pass++) {
-      const next = pts.map((p) => [p[0], p[1]]);
-      for (let i = 1; i < pts.length - 1; i++) {
-        next[i][0] = pts[i - 1][0] * 0.25 + pts[i][0] * 0.5 + pts[i + 1][0] * 0.25;
-        next[i][1] = pts[i - 1][1] * 0.25 + pts[i][1] * 0.5 + pts[i + 1][1] * 0.25;
-      }
-      for (let i = 0; i < pts.length; i++) pts[i] = next[i];
-    }
-  };
-  smoothBank(leftBank);
-  smoothBank(rightBank);
-
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-
-  for (let i = 0; i <= segsZ; i++) {
-    const t = i / segsZ;
-    positions.push(leftBank[i][0], -0.35, leftBank[i][1]);
-    positions.push(rightBank[i][0], -0.35, rightBank[i][1]);
-    uvs.push(0, t * 18);
-    uvs.push(1, t * 18);
-
-    if (i < segsZ) {
-      const a = i * 2;
-      const b = a + 1;
-      const c = a + 2;
-      const d = a + 3;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-
-  const waterGeo = new THREE.BufferGeometry();
-  waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  waterGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  waterGeo.setIndex(indices);
-  waterGeo.computeVertexNormals();
+  // Bright blue-teal reflective Okkervil River channel (Real Yandex Map geometry):
+  // Straight North-South perpendicular to parking lot, centered at X = +77.0,
+  // 14m wide water (plane X ∈ [69.5, 84.5], z_three ∈ [-95, +95]) at y = -0.45m
+  // above the deeply carved riverbed (y = -1.8m across X ∈ [70, 84]).
+  const waterW = 15.0; // X ∈ [69.5, 84.5]
+  const waterL = 190.0; // z_three ∈ [-95, +95]
 
   const waterBump = makeWaterBumpTexture();
+  waterBump.repeat.set(3, 36);
+
   const waterMat = new THREE.MeshStandardMaterial({
-    color: '#2d5a63',
-    roughness: 0.08,
-    metalness: 0.35,
+    color: '#28728a',
+    roughness: 0.12,
+    metalness: 0.22,
     bumpMap: waterBump,
-    bumpScale: 0.03,
-    envMapIntensity: 2.1,
+    bumpScale: 0.025,
+    envMapIntensity: 1.55,
   });
 
-  const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(waterW, waterL, 12, 96), waterMat);
+  waterMesh.rotation.x = -Math.PI / 2;
+  waterMesh.position.set(OKKERVIL_CENTER_X, -0.45, 0);
   waterMesh.receiveShadow = true;
   envGroup.add(waterMesh);
 
@@ -3001,16 +3363,14 @@ function buildOkkervilRiver(envGroup, radialAOTex) {
   const reedMat = new THREE.MeshStandardMaterial({ color: '#39572a', roughness: 0.92, flatShading: true });
   const reedGeo = makeJitteredClusterGeo(0.55, 1, 7733, 1.35, 0.95, 1.2);
   const rng = createRng(7744);
-  for (let i = 6; i <= segsZ - 6; i += 6) {
-    const t = i / segsZ;
-    const z = zStart + (zEnd - zStart) * t;
-    // Keep clear of Ледовый мост span (66,-12) -> (82,-26) and stele (70.5,-10.5)
-    if (z > -27.5 && z < -11.0) continue;
-    for (const bank of [leftBank[i], rightBank[i]]) {
-      if (rng() > 0.38) {
+  for (let z = -90; z <= 90; z += 5.5) {
+    // Keep clear of Клочков мост (z = -26 ± 6) and Ледовый мост (z = +24 ± 5.5)
+    if (Math.abs(z - (-26)) < 6.2 || Math.abs(z - 24) < 5.8) continue;
+    for (const bx of [68.8, 85.2]) {
+      if (rng() > 0.36) {
         const tuft = new THREE.Mesh(reedGeo, reedMat);
-        tuft.position.set(bank[0] + (rng() - 0.5) * 1.1, -0.05, bank[1] + (rng() - 0.5) * 1.4);
-        tuft.scale.setScalar(0.65 + rng() * 0.6);
+        tuft.position.set(bx + (rng() - 0.5) * 0.7, -0.18, z + (rng() - 0.5) * 1.4);
+        tuft.scale.setScalar(0.65 + rng() * 0.55);
         tuft.castShadow = true;
         tuft.receiveShadow = true;
         envGroup.add(tuft);
@@ -3018,27 +3378,199 @@ function buildOkkervilRiver(envGroup, radialAOTex) {
     }
   }
 
-  // Lush riverbank & far-bank park trees framing the Okkervil valley (well clear of bridge, apron, footpath & towers)
+  // Lush riverbank & far-bank park trees framing the Okkervil valley
+  // (strictly clear of X ∈ [60, 88.5], Клочков мост z = -26, Ледовый мост z = +24, & NE park footpath)
   const riverTrees = [
-    [45.5, -36.5, 0.96, 511],
-    [52.5, -49.5, 1.06, 512],
-    [66.5, -45.5, 1.04, 513],
-    [76.0, -40.5, 1.08, 514],
-    [95.0, -16.5, 1.05, 515],
-    [103.5, -6.0, 0.98, 516],
-    [94.5, -24.5, 1.02, 517],
-    [104.5, -29.5, 1.08, 518],
-    [114.5, -33.0, 0.98, 519],
-    [118.0, -47.0, 1.10, 520],
+    [52.5, -42.0, 0.98, 511],
+    [56.5, -56.0, 1.06, 512],
+    [93.0, -48.0, 1.04, 513],
+    [96.0, -37.0, 1.08, 514],
+    [94.5, -14.5, 1.05, 515],
+    [103.5, -16.0, 0.98, 516],
+    [93.0, -3.5, 1.02, 517],
+    [104.5, -4.0, 1.08, 518],
+    [94.0, 7.5, 0.98, 519],
+    [92.5, 34.0, 1.10, 520],
   ];
   for (const [tx, tz, sc, sd] of riverTrees) {
     envGroup.add(makeDeciduousTree(tx, tz, sc, sd, radialAOTex));
   }
 }
 
+function buildEmbankmentRoad(envGroup, aoTex) {
+  // наб. РЕКИ ОККЕРВИЛЬ (Embankment Road along the west bank):
+  // Runs straight along X ∈ [+60.5, +66.5] (width 6.0m, center X = 63.5)
+  // from z_three = -28 down past the parking lot (z = 0) and past the northeast side
+  // of Ледовый дворец (z = 0 .. +65), unobstructed between Ледовый дворец and Okkervil River!
+  const g = new THREE.Group();
+  const roadW = 6.0;
+  const roadL = 93.0; // z ∈ [-28, +65]
+  const centerX = 63.5;
+  const centerZ = 18.5;
+
+  const embTex = makeAsphaltTextures(12, 1.1);
+  const embMat = new THREE.MeshStandardMaterial({
+    map: embTex.map,
+    bumpMap: embTex.bumpMap,
+    bumpScale: 0.036,
+    roughnessMap: embTex.roughnessMap,
+    roughness: 0.78,
+    envMapIntensity: 0.9,
+  });
+
+  // Plane rotated so asphalt tire tracks run North-South along Z
+  const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(roadL, roadW), embMat);
+  roadMesh.rotation.x = -Math.PI / 2;
+  roadMesh.rotation.z = Math.PI / 2;
+  roadMesh.position.set(centerX, 0.008, centerZ);
+  roadMesh.receiveShadow = true;
+  g.add(roadMesh);
+
+  // Subtle concrete curbs along west (X = 60.5) & east (X = 66.5) edges, leaving openings at
+  // Клочков пер. (z ∈ [-29, -22.5]), parking lot (z ∈ [-19, 0.5]), and Ледовый мост (z ∈ [20.5, 27.5])
+  const curbMat = new THREE.MeshStandardMaterial({ color: '#8a8d91', roughness: 0.88 });
+  const addCurbSpan = (xPos, z0, z1) => {
+    const len = z1 - z0;
+    if (len <= 0.2) return;
+    const cz = (z0 + z1) / 2;
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, len), curbMat);
+    curb.position.set(xPos, 0.06, cz);
+    curb.castShadow = true;
+    curb.receiveShadow = true;
+    g.add(curb);
+    addGroundAOStrip(g, aoTex, xPos, cz, len, 0.72, Math.PI / 2, 0.48, 0.011);
+  };
+
+  // West curb (X = 60.5): open at parking lot (-19..0.5) & promenade (+4..+8)
+  addCurbSpan(60.5, -22.5, -19.0);
+  addCurbSpan(60.5, 0.5, 4.0);
+  addCurbSpan(60.5, 8.0, 65.0);
+
+  // East curb (X = 66.5): open at Клочков мост (-29..-22.5) and Ледовый мост (+20.5..+27.5)
+  addCurbSpan(66.5, -22.5, 20.5);
+  addCurbSpan(66.5, 27.5, 65.0);
+
+  envGroup.add(g);
+}
+
+function buildKlochkovBridge(envGroup, aoTex, roadMat, paintMat) {
+  // Клочков мост (Road Bridge at z_three = -26.0):
+  // Carries Клочков пер. straight across the 14m Okkervil River (X = 66.0 .. 88.0)
+  // with concrete deck, abutment piers, and sturdy concrete side barriers.
+  const g = new THREE.Group();
+  const bridgeZ = -26.0;
+  const xA = 66.0;
+  const xB = 88.0;
+  const span = xB - xA; // 22.0m
+  const roadW = 6.4;
+  const totalW = 8.4; // 6.4m roadway + 1.0m concrete sidewalk/barrier on each side
+
+  // West approach linking upper road (X = +38) to Клочков мост west abutment (X = +66.5)
+  const westApproach = new THREE.Mesh(new THREE.PlaneGeometry(29.0, 6.8), roadMat);
+  westApproach.rotation.x = -Math.PI / 2;
+  westApproach.position.set(52.0, 0.006, -26.5);
+  westApproach.receiveShadow = true;
+  g.add(westApproach);
+
+  // East bank road continuation beyond Клочков мост (X = 87.5 .. 128)
+  const eastRoad = new THREE.Mesh(new THREE.PlaneGeometry(41.0, roadW), roadMat);
+  eastRoad.rotation.x = -Math.PI / 2;
+  eastRoad.position.set(108.0, 0.006, bridgeZ);
+  eastRoad.receiveShadow = true;
+  g.add(eastRoad);
+
+  const concreteTex = makeConcretePanelTextures('#9b9890', 4, 1);
+  const concreteMat = new THREE.MeshStandardMaterial({
+    map: concreteTex.map,
+    bumpMap: concreteTex.bumpMap,
+    bumpScale: 0.03,
+    roughness: 0.88,
+  });
+  const barrierMat = new THREE.MeshStandardMaterial({ color: '#b8b5ad', roughness: 0.85 });
+  const railMat = new THREE.MeshStandardMaterial({ color: '#3b424a', roughness: 0.52, metalness: 0.60 });
+
+  const bridgeY = (s) => {
+    const t = Math.max(0, Math.min(1, s / span));
+    return 0.04 + 0.34 * Math.sin(Math.PI * t);
+  };
+
+  const segs = 16;
+  const ds = span / segs;
+  const deckH = 0.56;
+
+  for (let i = 0; i < segs; i++) {
+    const s0 = i * ds;
+    const s1 = s0 + ds;
+    const sm = (s0 + s1) / 2;
+    const y0 = bridgeY(s0);
+    const y1 = bridgeY(s1);
+    const ym = (y0 + y1) / 2;
+    const segLen = Math.hypot(ds, y1 - y0) + 0.04;
+    const slope = Math.atan2(y1 - y0, ds);
+    const wx = xA + sm;
+
+    // Structural concrete deck slab
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(segLen, deckH, totalW), concreteMat);
+    slab.position.set(wx, ym - deckH / 2, bridgeZ);
+    slab.rotation.z = slope;
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    g.add(slab);
+
+    // Asphalt roadway surface
+    const surface = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.04, roadW), roadMat);
+    surface.position.set(wx, ym + 0.01, bridgeZ);
+    surface.rotation.z = slope;
+    surface.receiveShadow = true;
+    g.add(surface);
+
+    // Concrete side barriers + low metal guardrail on both sides (z = -26 ± 3.92)
+    for (const side of [-1, 1]) {
+      const bz = bridgeZ + side * (totalW / 2 - 0.28);
+      const barrier = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.86, 0.44), barrierMat);
+      barrier.position.set(wx, ym + 0.43, bz);
+      barrier.rotation.z = slope;
+      barrier.castShadow = true;
+      barrier.receiveShadow = true;
+      g.add(barrier);
+
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.06, 0.08), railMat);
+      topRail.position.set(wx, ym + 1.04, bz);
+      topRail.rotation.z = slope;
+      topRail.castShadow = true;
+      g.add(topRail);
+    }
+  }
+
+  // Concrete abutment piers & support pillars seated into both riverbanks
+  for (const ax of [xA + 2.4, xB - 2.4]) {
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, totalW - 0.4), concreteMat);
+    pier.position.set(ax, bridgeY(ax - xA) - 1.35, bridgeZ);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
+    g.add(pier);
+  }
+
+  // Dashed white centerline across approach, bridge & east continuation
+  const dashGeo = new THREE.PlaneGeometry(2.4, 0.13);
+  for (let x = 40; x <= 124; x += 5.2) {
+    const onBridge = x >= xA && x <= xB;
+    const dy = onBridge ? bridgeY(x - xA) + 0.036 : 0.018;
+    const dash = new THREE.Mesh(dashGeo, paintMat);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(x, dy, bridgeZ);
+    g.add(dash);
+  }
+
+  addGroundAOStrip(g, aoTex, xA - 0.6, bridgeZ, 1.8, totalW + 1.2, Math.PI / 2, 0.50, 0.015);
+  addGroundAOStrip(g, aoTex, xB + 0.6, bridgeZ, 1.8, totalW + 1.2, Math.PI / 2, 0.50, 0.015);
+
+  envGroup.add(g);
+}
+
 function buildBridgeStele(x, z, radialAOTex) {
   // Distinctive tall vertical grey concrete monument / stele (two curved concrete blades)
-  // standing right next to the right side of Ледовый мост entrance at (70.5, 0, -10.5)
+  // standing next to Ледовый мост entrance at (63.5, 0, +29.0)
   const g = new THREE.Group();
   const steleTex = makeConcretePanelTextures('#a6a39c', 1, 3);
   const bladeMat = new THREE.MeshStandardMaterial({
@@ -3111,29 +3643,27 @@ function buildBridgeStele(x, z, radialAOTex) {
   g.add(makeBlade(1, 6.25));
 
   g.position.set(x, 0, z);
-  g.rotation.y = 0.72; // Angled cleanly toward the parking lot & Ледовый мост approach
+  g.rotation.y = 0.35; // Angled cleanly toward наб. РЕКИ ОККЕРВИЛЬ & Ледовый мост approach
   return g;
 }
 
-function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
-  // Real Yandex Map geometry for Ледовый мост (Okkervil Pedestrian Bridge):
-  // Entrance A = (66.0, -12.0) -> Far riverbank B = (82.0, -26.0)
-  // Length L = 21.26m, width = 5.6m, arch height y(t) = 0.06 + 1.05 * sin(PI * t) for t ∈ [0, 1]
+function buildOkkervilBridge(envGroup, aoTex, radialAOTex) {
+  // Real Yandex Map geometry for Ледовый мост (Iconic Okkervil Pedestrian Bridge at z_three = +24.0):
+  // Spans straight East-West across the 14m blue Okkervil River:
+  // West embankment A = (66.0, +24.0) -> East park bank B = (88.0, +24.0)
+  // Length L = 22.0m, width = 5.6m (railings at z = +21.2 and z = +26.8),
+  // arch height y(t) = 0.06 + 1.05 * sin(PI * t) for t ∈ [0, 1]
   const g = new THREE.Group();
 
   const ax = 66.0;
-  const az = -12.0;
-  const bx = 82.0;
-  const bz = -26.0;
-  const dxAB = bx - ax; // +16.0
-  const dzAB = bz - az; // -14.0
-  const span = Math.hypot(dxAB, dzAB); // ~21.2603m
-  const ux = dxAB / span;
-  const uz = dzAB / span;
-  const yaw = Math.atan2(-uz, ux); // Maps local +X -> (ux, 0, uz), local -Z -> left (NW), local +Z -> right (SE)
+  const az = 24.0;
+  const bx = 88.0;
+  const bz = 24.0;
+  const span = Math.hypot(bx - ax, bz - az); // 22.0m
+  const yaw = Math.atan2(-(bz - az), bx - ax); // 0 (straight East-West)
 
   const width = 5.6;
-  const deckHalfW = width / 2;
+  const deckHalfW = width / 2; // 2.8m -> z_three = +21.2 and +26.8
   const bridgeY = (s) => {
     const t = Math.max(0, Math.min(1, s / span));
     return 0.06 + 1.05 * Math.sin(Math.PI * t);
@@ -3164,42 +3694,13 @@ function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
     roughness: 0.86,
   });
 
-  // 1. Curved asphalt embankment apron (наб. РЕКИ ОККЕРВИЛЬ) at the far-right end of the parking lot (X = +58..+68)
-  //    curving smoothly around the corner into Ледовый мост entrance A = (66, -12), stele (70.5, -10.5) & tire ring (62.5, -5.5)
-  //    Note: ShapeGeometry rotated -PI/2 around X maps (x, y) -> world (x, 0, -y), so shapeY = -z
-  const apronShape = new THREE.Shape();
-  apronShape.moveTo(57.5, 0.2);
-  apronShape.lineTo(57.5, 18.8);
-  apronShape.lineTo(64.5, 18.8);
-  apronShape.quadraticCurveTo(67.2, 18.5, 67.8, 15.8);
-  apronShape.lineTo(68.2, 14.2);
-  apronShape.quadraticCurveTo(71.8, 13.4, 72.4, 10.2);
-  apronShape.quadraticCurveTo(72.6, 5.2, 69.2, 1.8);
-  apronShape.quadraticCurveTo(66.5, 0.2, 62.5, 0.2);
-  apronShape.closePath();
-
-  const apronGeo = new THREE.ShapeGeometry(apronShape, 24);
-  // Scale UVs so the asphalt texture grain matches the main parking lot seamlessly
-  const aUv = apronGeo.attributes.uv;
-  const aPos = apronGeo.attributes.position;
-  for (let i = 0; i < aPos.count; i++) {
-    aUv.setXY(i, aPos.getX(i) * 0.125, aPos.getY(i) * 0.125);
-  }
-  aUv.needsUpdate = true;
-  apronGeo.rotateX(-Math.PI / 2);
-
-  const apron = new THREE.Mesh(apronGeo, lotMat);
-  apron.position.y = 0.008;
-  apron.receiveShadow = true;
-  g.add(apron);
-
-  // Local rotated bridge group anchored at A = (66.0, 0, -12.0), running along +X to B = (82.0, 0, -26.0)
+  // Bridge group anchored at A = (66.0, 0, +24.0), running straight along +X to B = (88.0, 0, +24.0)
   const bridgeGroup = new THREE.Group();
   bridgeGroup.position.set(ax, 0, az);
   bridgeGroup.rotation.y = yaw;
   g.add(bridgeGroup);
 
-  // Smooth transition ramp from apron (y = 0.01 at s = -1.6) onto bridge deck entry (y = 0.06 at s = 0)
+  // Smooth transition ramp from наб. РЕКИ ОККЕРВИЛЬ onto bridge deck entry (s = 0)
   const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, width - 0.15), deckSurfaceMat);
   ramp.position.set(-0.8, 0.015, 0);
   ramp.rotation.z = 0.028;
@@ -3213,7 +3714,7 @@ function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
   exitRamp.receiveShadow = true;
   bridgeGroup.add(exitRamp);
 
-  // 2. Smooth arched concrete deck + wearing course + side curbs (26 segments)
+  // 1. Smooth arched concrete deck + wearing course + side curbs (26 segments)
   const segs = 26;
   const ds = span / segs;
   const deckThickness = 0.36;
@@ -3243,7 +3744,7 @@ function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
     surface.receiveShadow = true;
     bridgeGroup.add(surface);
 
-    // Raised curb ledges along both diagonal edges (±2.8m)
+    // Raised curb ledges along both edges (z_three = +21.2 and +26.8)
     for (const side of [-1, 1]) {
       const curb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.14, 0.24), curbConcreteMat);
       curb.position.set(sm, ym + 0.06, side * (deckHalfW - 0.12));
@@ -3256,14 +3757,14 @@ function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
 
   // Concrete abutment piers seated into both riverbanks
   for (const as of [2.6, span - 2.6]) {
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.9, width - 0.3), concreteMat);
-    pier.position.set(as, bridgeY(as) - 1.18, 0);
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.2, width - 0.3), concreteMat);
+    pier.position.set(as, bridgeY(as) - 1.32, 0);
     pier.castShadow = true;
     pier.receiveShadow = true;
     bridgeGroup.add(pier);
   }
 
-  // 3. Dark iron vertical-bar railings along BOTH diagonal edges (±2.8m perpendicular to A -> B)
+  // 2. Dark iron vertical-bar railings along z_three = +21.2 (local -2.8) and z_three = +26.8 (local +2.8)
   const railH = 1.08;
   const picketGeo = new THREE.BoxGeometry(0.032, railH - 0.14, 0.032);
   const postGeo = new THREE.BoxGeometry(0.085, railH + 0.06, 0.085);
@@ -3271,7 +3772,7 @@ function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
   const postMatrices = [];
   const dummy = new THREE.Object3D();
 
-  for (const railZ of [-(deckHalfW - 0.08), deckHalfW - 0.08]) {
+  for (const railZ of [-deckHalfW, deckHalfW]) {
     for (let i = 0; i < segs; i++) {
       const s0 = i * ds;
       const s1 = s0 + ds;
@@ -3295,7 +3796,7 @@ function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
     }
 
     // Main railing posts every 2.0m (inset inside the bridgehead parapet blocks)
-    for (let s = 1.8; s <= span - 1.7; s += 2.0) {
+    for (let s = 1.9; s <= span - 1.8; s += 2.0) {
       dummy.position.set(s, bridgeY(s) + (railH + 0.06) / 2, railZ);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
@@ -3304,7 +3805,7 @@ function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
     }
 
     // Dense vertical iron pickets every 0.25m
-    for (let s = 1.65; s <= span - 1.60; s += 0.25) {
+    for (let s = 1.75; s <= span - 1.70; s += 0.25) {
       dummy.position.set(s, bridgeY(s) + 0.22 + (railH - 0.22) / 2, railZ);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
@@ -3325,12 +3826,13 @@ function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
   picketsIM.castShadow = true;
   bridgeGroup.add(picketsIM);
 
-  // 4. White concrete bridgehead parapet blocks at both sides of entrance A = (66, -12)
-  //    (left/outer block around (64.2, -14.1), right block around (67.8, -9.9)) and matching far-end blocks at B
-  for (const ps of [0.15, span - 0.15]) {
+  // 3. White concrete bridgehead parapet blocks at exact world coordinates:
+  //    West entrance: (66.5, +21.0) [where White Panama climbs & jumps!] and (66.5, +27.0)
+  //    East exit:     (87.5, +21.0) and (87.5, +27.0)
+  for (const ps of [0.5, span - 0.5]) {
     const py = bridgeY(ps);
     for (const side of [-1, 1]) {
-      const pz = side * (deckHalfW + 0.08);
+      const pz = side * 3.0; // world z = 24 ± 3.0 = +21.0 and +27.0
       const parapet = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.18, 0.78), whiteParapetMat);
       parapet.position.set(ps, py + 0.56, pz);
       parapet.castShadow = true;
@@ -3346,24 +3848,24 @@ function buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex) {
     addGroundAOStrip(bridgeGroup, aoTex, ps, 0, 2.2, width + 2.0, Math.PI / 2, 0.58, 0.016);
   }
 
-  // 5. Tall vertical grey concrete monument/stele (two curved blades) right next to right side of entrance A
-  g.add(buildBridgeStele(70.5, -10.5, radialAOTex));
+  // 4. Tall twin-blade concrete stele at (63.5, +29.0)
+  g.add(buildBridgeStele(63.5, 29.0, radialAOTex));
 
   envGroup.add(g);
 }
 
 function buildParkFootpath(envGroup) {
-  // Curving pale park footpath starting on far bank at B = (82.0, -26.0)
-  // curving northeast toward (96, -34) -> (110, -42)
+  // Curving pale park footpath starting on far east bank at B = (88.0, +24.0)
+  // curving northeast toward (104, +14) -> (116, +4)
   const pathMat = new THREE.MeshStandardMaterial({ color: '#c4bdb1', roughness: 0.92 });
   const edgeMat = new THREE.MeshStandardMaterial({ color: '#9c968b', roughness: 0.94 });
 
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(82.0, 0.02, -26.0),
-    new THREE.Vector3(89.0, 0.02, -30.2),
-    new THREE.Vector3(96.0, 0.02, -34.0),
-    new THREE.Vector3(103.0, 0.02, -38.2),
-    new THREE.Vector3(110.0, 0.02, -42.0),
+    new THREE.Vector3(88.0, 0.02, 24.0),
+    new THREE.Vector3(96.0, 0.02, 19.5),
+    new THREE.Vector3(104.0, 0.02, 14.0),
+    new THREE.Vector3(110.5, 0.02, 9.2),
+    new THREE.Vector3(116.0, 0.02, 4.0),
   ]);
 
   const segs = 34;
@@ -3715,10 +4217,11 @@ function createParkBench(woodMat, ironMat) {
 }
 
 function buildSouthSidewalkAndBoulevard(envGroup, aoTex, radialAOTex) {
-  // 1. Concrete paved pedestrian promenade (z_three = +4.0..+8.0, X ∈ [-56, +65])
-  const promW = 121;
+  // 1. Concrete paved pedestrian promenade (z_three = +4.0..+8.0, X ∈ [-56, +60.5])
+  //    Stops cleanly at X = +60.5 so наб. РЕКИ ОККЕРВИЛЬ (X = 60.5..66.5) runs unobstructed!
+  const promW = 116.5;
   const promD = 4.0;
-  const promX = 4.5;
+  const promX = 2.25;
   const promZ = 6.0;
 
   const walkTex = makeGranitePlazaTextures(26, 2, '#b9b7b0', 4211);
@@ -4424,18 +4927,18 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
   const edgeGeo = new THREE.BoxGeometry(1.46, 0.07, 0.13);
 
   const westCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(riverCenterX(6.0) - 9.5, 0.02, 6.0),
-    new THREE.Vector3(riverCenterX(22.0) - 9.5, 0.02, 22.0),
-    new THREE.Vector3(riverCenterX(42.0) - 9.5, 0.02, 42.0),
-    new THREE.Vector3(riverCenterX(62.0) - 9.5, 0.02, 62.0),
-    new THREE.Vector3(riverCenterX(82.0) - 9.5, 0.02, 82.0),
+    new THREE.Vector3(55.0, 0.02, 10.0),
+    new THREE.Vector3(55.0, 0.02, 26.0),
+    new THREE.Vector3(55.0, 0.02, 44.0),
+    new THREE.Vector3(55.0, 0.02, 62.0),
+    new THREE.Vector3(55.0, 0.02, 82.0),
   ]);
   const eastCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(riverCenterX(-6.0) + 9.5, 0.02, -6.0),
-    new THREE.Vector3(riverCenterX(12.0) + 9.5, 0.02, 12.0),
-    new THREE.Vector3(riverCenterX(32.0) + 9.5, 0.02, 32.0),
-    new THREE.Vector3(riverCenterX(55.0) + 9.5, 0.02, 55.0),
-    new THREE.Vector3(riverCenterX(82.0) + 9.5, 0.02, 82.0),
+    new THREE.Vector3(89.5, 0.02, 28.0),
+    new THREE.Vector3(90.0, 0.02, 42.0),
+    new THREE.Vector3(90.5, 0.02, 58.0),
+    new THREE.Vector3(90.0, 0.02, 72.0),
+    new THREE.Vector3(89.5, 0.02, 82.0),
   ]);
 
   const slabMatrices = [];
@@ -4546,8 +5049,11 @@ function buildSouthOkkervilPark(envGroup, aoTex, radialAOTex, panelTex, glazedTi
   const aoDiscs = [];
 
   for (const [tx, tz, kind, sc] of treeSpots) {
-    // Keep all park trees safely clear of the Okkervil River channel & its banks
-    if (Math.abs(tx - riverCenterX(tz)) < 7.5) continue;
+    // Keep all park trees strictly clear of наб. РЕКИ ОККЕРВИЛЬ (X = 60.5..66.5),
+    // the 14m Okkervil River + banks (X = 67..87), Ледовый мост (z = +24), and far-bank towers (X >= 106, z <= 48)
+    if (tx > 58.2 && tx < 90.5) continue;
+    if (tx > 86.0 && tz > 17.5 && tz < 29.0) continue;
+    if (tx > 105.0 && tz < 48.0) continue;
     // Ground contact AO
     dummy.position.set(tx, 0.016, tz);
     dummy.rotation.set(0, 0, 0);
@@ -4699,42 +5205,28 @@ export function buildEnvironment(scene, renderer) {
   const aoTex = makeAOStripTexture();
   const radialAOTex = makeRadialAOTexture();
 
-  // 2. Ground (340x310 sculpted with Okkervil River valley), Extended Charcoal Asphalt Lot & Upper Road
+  // 2. Ground (340x310 sculpted with deeply carved Okkervil River channel), Asphalt Lot & Upper Road
   const grassTex = makeGrassTextures();
   grassTex.map.repeat.set(34, 31);
   grassTex.bumpMap.repeat.set(34, 31);
 
-  const groundGeo = new THREE.PlaneGeometry(340, 310, 144, 112);
+  const groundGeo = new THREE.PlaneGeometry(340, 310, 240, 140);
   groundGeo.rotateX(-Math.PI / 2);
-  // Pre-sample Okkervil River centerline for exact perpendicular distance valley sculpting
-  const riverSamples = [];
-  const rZMin = -76;
-  const rZMax = 95;
-  const rStep = 0.85;
-  for (let rz = rZMin; rz <= rZMax + 0.01; rz += rStep) {
-    riverSamples.push([riverCenterX(rz), rz]);
-  }
+  // Deeply carve the straight North-South Okkervil River channel (centered at X = +77.0):
+  // Flat riverbed y = -1.8m across X ∈ [70, 84], sloping smoothly up to y = 0 at X = 67 and X = 87,
+  // guaranteeing ZERO grass pokes through the blue-teal water plane at y = -0.45m!
   const gPos = groundGeo.attributes.position;
   for (let i = 0; i < gPos.count; i++) {
     const wx = gPos.getX(i) + 16;
     const wz = gPos.getZ(i) - 5;
-    if (wz >= rZMin - 8 && wz <= rZMax + 8 && wx >= 24 && wx <= 124) {
-      const approxIdx = Math.max(0, Math.min(riverSamples.length - 1, Math.round((wz - rZMin) / rStep)));
-      const i0 = Math.max(0, approxIdx - 16);
-      const i1 = Math.min(riverSamples.length - 1, approxIdx + 16);
-      let minD2 = 9999;
-      for (let j = i0; j <= i1; j++) {
-        const ddx = wx - riverSamples[j][0];
-        const ddz = wz - riverSamples[j][1];
-        const d2 = ddx * ddx + ddz * ddz;
-        if (d2 < minD2) minD2 = d2;
-      }
-      const dist = Math.sqrt(minD2);
-      if (dist < 6.8) {
-        // Smooth lush grassy riverbanks sloping down to y = -0.82 beneath the water (y = -0.35)
-        const u = Math.max(0, 1 - dist / 6.8);
+    if (wz >= -98 && wz <= 98) {
+      const dist = Math.abs(wx - OKKERVIL_CENTER_X);
+      if (dist <= 7.0) {
+        gPos.setY(i, -1.8);
+      } else if (dist < 10.0) {
+        const u = (10.0 - dist) / 3.0;
         const smooth = u * u * (3 - 2 * u);
-        gPos.setY(i, -0.82 * smooth);
+        gPos.setY(i, -1.8 * smooth);
       }
     }
   }
@@ -4753,7 +5245,7 @@ export function buildEnvironment(scene, renderer) {
   ground.receiveShadow = true;
   envGroup.add(ground);
 
-  // Seamless extended asphalt parking lot: X ∈ [-56, +65] (width 121m, centered at X = +4.5), z_three ∈ [-18.8, 0]
+  // Seamless extended asphalt parking lot: X ∈ [-56, +62] (width 118m, centered at X = +3.0), z_three ∈ [-18.8, 0]
   const lotTex = makeAsphaltTextures(15, 3);
   const lotMat = new THREE.MeshStandardMaterial({
     map: lotTex.map,
@@ -4763,9 +5255,9 @@ export function buildEnvironment(scene, renderer) {
     roughness: 0.78,
     envMapIntensity: 0.9,
   });
-  const lot = new THREE.Mesh(new THREE.PlaneGeometry(121, 18.8), lotMat);
+  const lot = new THREE.Mesh(new THREE.PlaneGeometry(118, 18.8), lotMat);
   lot.rotation.x = -Math.PI / 2;
-  lot.position.set(4.5, 0.0, -9.4);
+  lot.position.set(3.0, 0.0, -9.4);
   lot.receiveShadow = true;
   envGroup.add(lot);
 
@@ -4888,21 +5380,25 @@ export function buildEnvironment(scene, renderer) {
   envGroup.add(buildHighRiseTower({ x: -60, z: -45, width: 21, depth: 12, floors: 12, brickHex: '#9d978c', trimHex: '#c8c2b7', rotY: 0.05, aoTex }));
   envGroup.add(buildNeighbor137Block(-80, -45.5, 22, 9, panelTex, glazedTileTex, aoTex, 0.07));
 
-  // Zone 3 far-right: 3 tall twin-head parking floodlight masts, sports hangar/rink, tire ring, Okkervil River & Ледовый мост
-  for (const mx of [26, 44, 61.5]) {
+  // Zone 3 far-right: 3 tall twin-head parking floodlight masts, sports hangar/rink, tire ring,
+  // наб. РЕКИ ОККЕРВИЛЬ, Клочков мост, 14m Okkervil River & Ледовый мост
+  for (const mx of [26, 44, 58.8]) {
     envGroup.add(buildFloodlightMast(mx, -18.6, radialAOTex));
   }
   envGroup.add(buildSportsHangar(aoTex));
   envGroup.add(buildNeighbor137Block(128, -58.0, 26, 9, panelTex, glazedTileTex, aoTex, -0.04));
-  envGroup.add(buildTireRing(62.5, -5.5, radialAOTex));
+  envGroup.add(buildTireRing(62.5, 14.0, radialAOTex));
+  buildEmbankmentRoad(envGroup, aoTex);
+  buildKlochkovBridge(envGroup, aoTex, roadMat, paintMat);
   buildOkkervilRiver(envGroup, radialAOTex);
-  buildOkkervilBridge(envGroup, aoTex, lotMat, radialAOTex);
+  buildOkkervilBridge(envGroup, aoTex, radialAOTex);
   buildParkFootpath(envGroup);
 
-  // Far-bank Leningrad/SPb red-brick & white high-rise apartment towers behind Ледовый мост & NE footpath
-  envGroup.add(buildHighRiseTower({ x: 86, z: -54, width: 19, depth: 13, floors: 15, brickHex: '#944a3b', trimHex: '#d2ccc2', rotY: -0.06, aoTex }));
-  envGroup.add(buildHighRiseTower({ x: 104, z: -52, width: 19, depth: 13, floors: 16, brickHex: '#cbc5ba', trimHex: '#9a4d3d', rotY: -0.10, aoTex }));
-  envGroup.add(buildHighRiseTower({ x: 66, z: -64, width: 18, depth: 13, floors: 14, brickHex: '#8d4537', trimHex: '#d4cec4', rotY: 0.03, aoTex }));
+  // Far-east-bank Leningrad/SPb red-brick & white high-rise apartment towers (X = +112..+126, z_three = -10..+45)
+  envGroup.add(buildHighRiseTower({ x: 118, z: -6, width: 20, depth: 13, floors: 15, brickHex: '#944a3b', trimHex: '#d2ccc2', rotY: -Math.PI / 2, aoTex }));
+  envGroup.add(buildHighRiseTower({ x: 122, z: 17, width: 21, depth: 13, floors: 16, brickHex: '#cbc5ba', trimHex: '#9a4d3d', rotY: -Math.PI / 2 - 0.05, aoTex }));
+  envGroup.add(buildHighRiseTower({ x: 117, z: 40, width: 19, depth: 13, floors: 14, brickHex: '#8d4537', trimHex: '#d4cec4', rotY: -Math.PI / 2 + 0.04, aoTex }));
+  envGroup.add(buildHighRiseTower({ x: 112, z: -48, width: 19, depth: 13, floors: 15, brickHex: '#944a3b', trimHex: '#d2ccc2', rotY: -0.10, aoTex }));
 
   // South Side (z_three > 0): Near Promenade, Iconic Ice Palace (Ледовый дворец), Prospekt Bolshevikov & Metro Pavilion, Southern Okkervil Park
   buildSouthSidewalkAndBoulevard(envGroup, aoTex, radialAOTex);
@@ -4926,39 +5422,16 @@ export function buildEnvironment(scene, renderer) {
 
   // 5. Detailed 2005-Era Active Vehicles (dark_hatch, red_sedan, silver_car, tour_bus, tour_bus_2)
   const tourBus1 = makeTourBus({
-    bodyColor: '#eceef0',
-    stripeColor: '#2b547e',
-    adConfig: {
-      textureUrl: 'assets/submariner.png',
-      width: 7.4,
-      height: 1.15,
-      logoWidth: 4.2,
-      logoHeight: 1.08,
-      y: 1.28,
-      z: 1.31,
-      bgColor: '#ffffff',
-      repeat: [1, 0.28],
-      offset: [0, 0.36],
-      transparent: false,
-    },
+    livery: 'submariner',
+    bodyColor: '#eef1f5',
+    textureUrl: 'assets/submariner.png',
     radialAOTex,
   });
 
   const tourBus2 = makeTourBus({
-    bodyColor: '#f2efe9',
-    stripeColor: '#882b39',
-    secondaryStripe: '#c7a25a',
-    adConfig: {
-      textureUrl: 'assets/vdvizhe.png',
-      width: 7.4,
-      height: 1.25,
-      logoWidth: 3.1,
-      logoHeight: 1.20,
-      y: 1.28,
-      z: 1.31,
-      bgColor: '#08080a',
-      transparent: true,
-    },
+    livery: 'vdvizhe',
+    bodyColor: '#111318',
+    textureUrl: 'assets/vdvizhe.png',
     radialAOTex,
   });
   tourBus2.visible = false; // Shown automatically when driven by scene_data.json

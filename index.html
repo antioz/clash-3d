@@ -20,7 +20,7 @@
   <!-- Top-right discrete 4-icon bar -->
   <div class="top-right-bar">
     <button class="icon-pill active" id="btn-sound" title="Звук (вкл/выкл)" aria-label="Звук">🔊</button>
-    <button class="icon-pill" id="btn-pip" title="Оригинальное видео (PIP)" aria-label="Оригинальное видео">🎬</button>
+    <button class="icon-pill active" id="btn-pip" title="Оригинальное видео (PIP)" aria-label="Оригинальное видео">🎬</button>
     <button class="icon-pill" id="btn-cam" title="Сменить камеру" aria-label="Сменить камеру">🎥</button>
     <button class="icon-pill" id="btn-restart" title="С начала (00:00)" aria-label="С начала">↺</button>
   </div>
@@ -28,8 +28,8 @@
   <!-- Brief unobtrusive camera mode toast -->
   <div class="cam-toast" id="cam-toast" aria-live="polite"></div>
 
-  <!-- Compact collapsible synced PIP video (hidden by default) -->
-  <div class="pip-panel hidden" id="pip-panel">
+  <!-- Compact collapsible synced PIP video (visible by default for side-by-side comparison) -->
+  <div class="pip-panel" id="pip-panel">
     <div class="pip-header">
       <span class="pip-label">Оригинал</span>
       <span class="pip-time" id="pip-time">00:00.00</span>
